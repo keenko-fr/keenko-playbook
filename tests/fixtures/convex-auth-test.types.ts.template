@@ -1,0 +1,3 @@
+import { registerGoogleOauth } from "@convex-dev/auth/components/google/test";
+import { registerCore } from "@convex-dev/auth/test";
+export { registerCore, registerGoogleOauth };

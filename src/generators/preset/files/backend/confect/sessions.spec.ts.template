@@ -1,0 +1,11 @@
+import { FunctionSpec, GroupSpec } from "@confect/core";
+
+import type * as sessions from "./sessions";
+
+export default GroupSpec.make()
+  .addFunction(FunctionSpec.convexPublicMutation<typeof sessions.signOut>()("signOut"))
+  .addFunction(FunctionSpec.convexPublicMutation<typeof sessions.refreshSession>()("refreshSession"))
+  .addFunction(FunctionSpec.convexPublicQuery<typeof sessions.isAuthenticated>()("isAuthenticated"))
+  .addFunction(FunctionSpec.convexPublicMutation<typeof sessions.startSignInWithGoogle>()("startSignInWithGoogle"))
+  .addFunction(FunctionSpec.convexPublicMutation<typeof sessions.completeSignInWithGoogle>()("completeSignInWithGoogle"))
+  .addFunction(FunctionSpec.convexInternalMutation<typeof sessions.createUser>()("createUser"));

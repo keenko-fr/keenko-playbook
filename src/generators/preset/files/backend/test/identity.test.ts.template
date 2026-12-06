@@ -1,0 +1,35 @@
+/* oxlint-disable effect/noAsyncFunction, effect/noGlobals -- The native convex-test host exercises registered deployment functions and component behavior. */
+import { registerCore } from "@convex-dev/auth/test";
+import { convexTest } from "convex-test";
+import { expect, test } from "vitest";
+
+import { api, internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+
+const modules = import.meta.glob("../convex/**/*.{ts,js}");
+
+test("anonymous and revoked sessions cannot call the protected backend directly", async () => {
+  const t = convexTest(schema, modules);
+  registerCore(t);
+  expect(await t.query(api.identity.findCurrent, {})).toBeNull();
+  await expect(t.query(api.identity.getCurrent, {})).rejects.toThrow();
+  const revoked = t.withIdentity({ subject: "missing-session" });
+  expect(await revoked.query(api.identity.findCurrent, {})).toBeNull();
+  await expect(revoked.query(api.identity.getCurrent, {})).rejects.toThrow();
+  expect(await revoked.query(api.sessions.isAuthenticated, {})).toBe(false);
+  expect(await t.mutation(api.sessions.refreshSession, { refreshToken: "missing-token" })).toEqual({ kind: "noSession" });
+  expect(await t.mutation(api.sessions.signOut, { refreshToken: "missing-token" })).toBeNull();
+});
+
+test("the application creates distinct users without merging provider identities by email", async () => {
+  const t = convexTest(schema, modules);
+  const first = await t.mutation(internal.sessions.createUser, {
+    method: { name: "google", profile: { id: "one", email: "same@example.com", emailVerified: true } },
+  });
+  const second = await t.mutation(internal.sessions.createUser, {
+    method: { name: "google", profile: { id: "two", email: "same@example.com", emailVerified: true } },
+  });
+  expect(first).not.toBe(second);
+  const users = await t.run(async (ctx) => await ctx.db.query("users").collect());
+  expect(users).toHaveLength(2);
+});

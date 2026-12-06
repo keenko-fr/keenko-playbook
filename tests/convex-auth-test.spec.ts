@@ -4,10 +4,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { parseJson, readJson, writeJson } from "@nx/devkit";
-import { flushChanges, FsTree } from "nx/src/generators/tree";
+import { parseJson } from "@nx/devkit";
 
-import { authkitPatchKey, authkitPatchPath, installAuthkitTestPatch } from "../src/compatibility/authkit-test.js";
+import { convexAuthExtensionKey, convexAuthTestExtension } from "../src/compatibility/convex-auth.js";
 
 const repository = path.resolve(import.meta.dir, "..");
 const run = async (cwd: string, args: string[]) => {
@@ -16,15 +15,21 @@ const run = async (cwd: string, args: string[]) => {
   return { code, output: `${stdout}\n${stderr}` };
 };
 
-test("current AuthKit patch fixes the public test entrypoint without phantom dependencies", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "keenko-authkit-test-"));
+test("Convex Auth v2 public test helpers compile and execute under isolated installation", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "keenko-convex-auth-test-"));
   try {
     const roles = parseJson<Record<string, Record<string, Record<string, string>>>>(
       await readFile(path.join(repository, "tests/fixtures/current-dependencies.json"), "utf-8")
     );
     await writeFile(
       path.join(root, "package.json"),
-      JSON.stringify({ private: true, type: "module", workspaces: ["apps/*", "packages/*"], ...roles.root })
+      JSON.stringify({
+        private: true,
+        type: "module",
+        workspaces: ["apps/*", "packages/*"],
+        ...roles.root,
+        packageExtensions: { [convexAuthExtensionKey]: convexAuthTestExtension },
+      })
     );
     await writeFile(path.join(root, "bunfig.toml"), '[install]\nlinker = "isolated"\nhoist = false\n');
     for (const [role, location] of [
@@ -36,45 +41,41 @@ test("current AuthKit patch fixes the public test entrypoint without phantom dep
       await mkdir(path.join(root, location), { recursive: true });
       await writeFile(
         path.join(root, location, "package.json"),
-        JSON.stringify({ name: `@authkit-proof/${role}`, private: true, type: "module", ...roles[role] })
+        JSON.stringify({ name: `@convex-auth-proof/${role}`, private: true, type: "module", ...roles[role] })
       );
     }
     const backend = path.join(root, "packages/backend");
     for (const [source, target] of [
-      ["authkit-test.vitest.ts.template", "authkit.test.ts"],
-      ["authkit-test.types.ts.template", "authkit.types.ts"],
+      ["convex-auth-test.vitest.ts.template", "convex-auth.test.ts"],
+      ["convex-auth-test.types.ts.template", "convex-auth.types.ts"],
     ])
       await writeFile(path.join(backend, target), await readFile(path.join(repository, "tests/fixtures", source)));
     await writeFile(
       path.join(backend, "vitest.config.ts"),
-      'import { defineConfig } from "vitest/config"; export default defineConfig({ test: { environment: "node", include: ["authkit.test.ts"] } });\n'
+      'import { defineConfig } from "vitest/config"; export default defineConfig({ test: { environment: "node", include: ["convex-auth.test.ts"] } });\n'
     );
     await writeFile(
       path.join(backend, "tsconfig.json"),
       JSON.stringify({
-        compilerOptions: { module: "ESNext", moduleResolution: "Bundler", skipLibCheck: false, strict: true, target: "ES2023", types: [] },
-        include: ["authkit.types.ts"],
+        compilerOptions: {
+          module: "ESNext",
+          moduleResolution: "Bundler",
+          skipLibCheck: false,
+          strict: true,
+          target: "ES2023",
+          types: [],
+          allowImportingTsExtensions: true,
+        },
+        include: ["convex-auth.types.ts"],
       })
     );
     await writeFile(
       path.join(backend, "tsconfig.runtime.json"),
-      JSON.stringify({ compilerOptions: { skipLibCheck: true }, extends: "./tsconfig.json", include: ["authkit.test.ts"] })
+      JSON.stringify({ compilerOptions: { skipLibCheck: false }, extends: "./tsconfig.json", include: ["convex-auth.test.ts"] })
     );
     const compiler = ["node", "../../node_modules/@typescript/native/bin/tsc", "--noEmit", "-p", "tsconfig.json"];
     const install = await run(root, ["bun", "install", "--ignore-scripts"]);
     expect(install.code).toBe(0);
-    const before = await run(backend, compiler);
-    expect(before.code).not.toBe(0);
-    expect(before.output).toContain("Cannot find module 'convex-test'");
-    expect(before.output).toContain("Cannot find type definition file for 'vite/client'");
-    const sourcePath = path.join(backend, "node_modules/@convex-dev/workos-authkit/src/test.ts");
-    const upstreamSource = await readFile(sourcePath, "utf-8");
-
-    const tree = new FsTree(root, false);
-    installAuthkitTestPatch(tree);
-    flushChanges(root, tree.listChanges());
-    const correctedInstall = await run(root, ["bun", "install", "--ignore-scripts"]);
-    expect(correctedInstall.code).toBe(0);
     const lock = await readFile(path.join(root, "bun.lock"), "utf-8");
     for (const args of [["--frozen-lockfile"], []]) {
       const reinstall = await run(root, ["bun", "install", "--ignore-scripts", ...args]);
@@ -89,7 +90,6 @@ test("current AuthKit patch fixes the public test entrypoint without phantom dep
         path.join(root, "resolution.json"),
       ]);
       expect(probe.code, probe.output).toBe(0);
-      expect(await readFile(sourcePath, "utf-8")).toBe(upstreamSource);
       const types = await run(backend, compiler);
       expect(types.output).not.toContain("error TS");
       expect(types.code).toBe(0);
@@ -106,21 +106,6 @@ test("current AuthKit patch fixes the public test entrypoint without phantom dep
       expect(runtime.output).toContain("2 passed");
       expect(runtime.code).toBe(0);
     }
-
-    // Prove future removal needs only the owned mapping/asset and an ordinary
-    // Bun install. No hand-edited lockfile or node_modules cleanup is involved.
-    const removal = new FsTree(root, false);
-    const manifest = readJson<{ patchedDependencies: Record<string, string> }>(removal, "package.json");
-    Reflect.deleteProperty(manifest.patchedDependencies, authkitPatchKey);
-    writeJson(removal, "package.json", manifest);
-    removal.delete(authkitPatchPath);
-    flushChanges(root, removal.listChanges());
-    const removeInstall = await run(root, ["bun", "install", "--ignore-scripts"]);
-    expect(removeInstall.code).toBe(0);
-    const restored = await run(backend, compiler);
-    expect(restored.code).not.toBe(0);
-    expect(restored.output).toContain("Cannot find module 'convex-test'");
-    expect(restored.output).toContain("Cannot find type definition file for 'vite/client'");
   } finally {
     await rm(root, { force: true, recursive: true });
   }

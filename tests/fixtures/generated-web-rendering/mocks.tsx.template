@@ -11,9 +11,16 @@ export const setQueryResults = (...results: unknown[]) => {
   queryResults = results;
 };
 
+let authState: "loading" | "anonymous" | "authenticated" = "anonymous";
+export const setAuthState = (state: typeof authState) => {
+  authState = state;
+};
+export const useAuthActions = () => ({ signOut: () => Promise.resolve() });
+export const useSignInWithGoogle = () => ({ signIn: () => Promise.resolve({ status: "redirecting" }) });
+export const useOauth = () => ({ flowError: null });
 export const api = { identity: { findCurrent: "findCurrent", findSynchronized: "findSynchronized" } };
 export const convexQuery = (query: unknown) => query;
-export const useQuery = () => ({ data: queryResults.shift() });
+export const useQuery = () => queryResults.shift();
 export const getAuth = () => Promise.resolve({ user: null });
 export const redirect = (options: unknown) => options;
 export const useAuth = () => ({ signOut: () => Promise.resolve() });
@@ -29,13 +36,19 @@ export const createFileRoute = () => (options: { component: () => React.ReactNod
   return route;
 };
 
-export const Link = ({ activeProps: _activeProps, reloadDocument: _reloadDocument, to, ...props }: ComponentProps<"a"> & { activeProps?: unknown; reloadDocument?: boolean; to: string }) => (
-  <a href={to} {...props} />
+export const Link = ({
+  activeProps: _activeProps,
+  reloadDocument: _reloadDocument,
+  to,
+  ...props
+}: ComponentProps<"a"> & { activeProps?: unknown; reloadDocument?: boolean; to: string }) => <a href={to} {...props} />;
+export const Button = ({ variant: _variant, size: _size, ...props }: ComponentProps<"button"> & { size?: string; variant?: string }) => (
+  <button {...props} />
 );
-export const Button = ({ variant: _variant, size: _size, ...props }: ComponentProps<"button"> & { size?: string; variant?: string }) => <button {...props} />;
 export const buttonVariants = () => "button";
-export const Authenticated = ({ children }: PropsWithChildren) => children;
-export const Unauthenticated = ({ children }: PropsWithChildren) => children;
+export const Authenticated = ({ children }: PropsWithChildren) => (authState === "authenticated" ? children : null);
+export const Unauthenticated = ({ children }: PropsWithChildren) => (authState === "anonymous" ? children : null);
+export const AuthLoading = ({ children }: PropsWithChildren) => (authState === "loading" ? children : null);
 export const Card = ({ children }: PropsWithChildren) => <section>{children}</section>;
 export const CardContent = ({ children }: PropsWithChildren) => <div>{children}</div>;
 export const CardHeader = ({ children }: PropsWithChildren) => <header>{children}</header>;
@@ -54,8 +67,7 @@ export const calm_green_otter = translated("Keenko", "Keenko");
 export const quiet_silver_lynx = translated("My workspace", "Mon espace");
 export const that_brave_falcon_twirl = translated("Sign in", "Me connecter");
 export const nimble_gross_lionfish_gulp = translated("Sign out", "Me déconnecter");
-export const great_zany_tapir_gaze = translated("Identity", "Identité");
 export const fresh_kind_moth_wait = translated("Loading Convex identity…", "Chargement de l’identité Convex…");
-export const mild_teal_fox_rest = translated("Convex identity is not available.", "L’identité Convex n’est pas disponible.");
-export const swift_amber_heron_wait = translated("Loading WorkOS identity…", "Chargement de l’identité WorkOS…");
-export const brave_noisy_deer_treasure = translated("WorkOS identity is not synchronized yet.", "L’identité WorkOS n’est pas encore synchronisée.");
+export const auth_google_continue = translated("Continue with Google", "Continuer avec Google");
+export const auth_session_loading = translated("Restoring your session…", "Chargement de la session…");
+export const auth_failed = translated("Unable to sign in. Try again.", "Connexion impossible. Réessayez.");

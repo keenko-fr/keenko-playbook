@@ -13,7 +13,7 @@ export default defineConfig({
       { find: /^@convex-dev\/react-query$/u, replacement: mocks },
       { find: /^@tanstack\/react-query$/u, replacement: mocks },
       { find: /^@tanstack\/react-router$/u, replacement: mocks },
-      { find: /^@workos\/authkit-tanstack-react-start(?:\/client)?$/u, replacement: mocks },
+      { find: /^@convex-dev\/auth\/(?:react|methods\/google\/react)$/u, replacement: mocks },
       { find: /^convex\/react$/u, replacement: mocks },
       { find: /^lucide-react$/u, replacement: mocks },
       { find: /^#\/infra\/theme\/toggle$/u, replacement: mocks },

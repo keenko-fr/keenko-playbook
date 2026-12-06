@@ -30,7 +30,7 @@ export const webDependencies = Struct.pick(packageVersions, [
   "@tanstack/react-router-ssr-query",
   "@tanstack/react-start",
   "@tanstack/react-table",
-  "@workos/authkit-tanstack-react-start",
+  "@convex-dev/auth",
   "convex",
   "effect",
   "lucide-react",

@@ -10,7 +10,7 @@ The same invariant has one primary test owner. Do not repeat an assertion across
 - Preset and generator tests own generated product shape: required and forbidden files, structured package and configuration data, public generated API names, credential invariants, and canonical generated conventions that cannot be verified mechanically elsewhere.
 - A generated consumer's `bun run check` owns Confect codegen, formatting, lint, type correctness, unit tests, and build correctness.
 - Packed-product acceptance owns the actual distribution boundary: pack Keenko, install that artifact into a clean consumer, run the generator, run the consumer's canonical lifecycle, and inspect only externally significant artifacts not already owned by generator tests.
-- Provisioned authentication end-to-end tests own Hosted UI, authenticated Convex identity, synchronized WorkOS identity, and sign-out behavior against real provisioned infrastructure.
+- Provisioned authentication end-to-end tests own Google OAuth, authenticated application User resolution, session restoration, backend protection, and sign-out behavior against real provisioned infrastructure.
 
 ## Stable contracts
 

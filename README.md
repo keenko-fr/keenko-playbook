@@ -58,7 +58,7 @@ For `1.0.6` or `1.0.7-rc.0` → `1.0.7-rc.1`, require the `1.0.7-managed-depende
 
 ## Runtime support
 
-Keenko supports Node `>=24.15 <25` and Bun `>=1.4.0 <2`. Current reference runtime versions and exact dependency compatibility pins are owned by the package source and generated canonical state.
+Keenko supports Node `>=24.15 <25` and Bun `>=1.4.4 <2`. Current reference runtime versions and exact dependency compatibility pins are owned by the package source and generated canonical state.
 
 ## Repository development
 

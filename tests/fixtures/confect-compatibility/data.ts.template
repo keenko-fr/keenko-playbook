@@ -1,7 +1,8 @@
+import compatibilitySettings from "../confect/_generated/tables/compatibilitySettings";
 import { Effect as E, Option as O } from "effect";
 
 import { DatabaseReader, DatabaseWriter } from "../confect/_generated/services";
-import type compatibilityRows from "../confect/_generated/tables/compatibilityRows";
+import compatibilityRows from "../confect/_generated/tables/compatibilityRows";
 import { canSubmitRequest } from "../domain/foo";
 import { CompatibilityFailure } from "../errors/compatibility";
 
@@ -31,7 +32,7 @@ export const getUsableByKey = E.fn("compatibilityData.getUsableByKey")(function*
 export const patch = E.fn("compatibilityData.patch")(function* (key: string, payload: PatchArgs) {
   const row = yield* getByKey(key).pipe(E.catchTag("GetByIndexFailure", () => E.fail(new CompatibilityFailure({ issue: "not_found" }))));
   const writer = yield* DatabaseWriter;
-  yield* writer.table("compatibilityRows").patch(row._id, payload).pipe(E.orDie);
+  yield* writer.table(compatibilityRows).patch(row._id, payload).pipe(E.orDie);
 });
 
 type PatchArgs = {
@@ -42,7 +43,7 @@ type PatchArgs = {
 function getByKey(key: string) {
   return E.gen(function* () {
     const reader = yield* DatabaseReader;
-    return yield* reader.table("compatibilityRows").get("by_key", key).pipe(E.catchTag("DocumentDecodeError", E.die));
+    return yield* reader.table(compatibilityRows).get("by_key", key).pipe(E.catchTag("DocumentDecodeError", E.die));
   });
 }
 
@@ -58,7 +59,7 @@ function withRelations(row: typeof compatibilityRows.Doc.Type) {
     );
     const reader = yield* DatabaseReader;
     const settings = yield* reader
-      .table("compatibilitySettings")
+      .table(compatibilitySettings)
       .get("by_key", settingsKey)
       .pipe(
         E.catchTags({

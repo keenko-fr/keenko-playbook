@@ -11,7 +11,7 @@ import {
 import { Effect as E, HashSet as HS, Layer as L, Path, Schema as S, Struct } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { installAuthkitTestPatch } from "../../compatibility/authkit-test.js";
+import { convexAuthTestExtension, convexAuthExtensionKey } from "../../compatibility/convex-auth.js";
 import { WorkspaceFailure } from "../errors.js";
 import type { PackageJson } from "../helpers.js";
 import { syncManagedState } from "../sync/managed-state.js";
@@ -29,6 +29,7 @@ export const devDependencies = Struct.pick(packageVersions, [
   "@effect/vitest",
   "@nx/oxlint",
   "@nx/vitest",
+  "@nx/workspace",
   "@tanstack/intent",
   "@tanstack/react-start",
   "@typescript/native",
@@ -79,7 +80,6 @@ export const presetProgram = E.fn("keenko.preset.generate")(function* (tree: Tre
   const rootFiles = yield* path.fromFileUrl(new URL("files/root", import.meta.url)).pipe(E.orDie);
 
   configureRootPackageJson(tree, workspace);
-  installAuthkitTestPatch(tree);
   configureNx(tree);
   generateFiles(tree, rootFiles, ".", { runtimeVersions });
   tree.delete(".editorconfig");
@@ -127,6 +127,7 @@ const configureRootPackageJson = (tree: Tree, workspace: string) => {
     name: workspace,
     nx: { ...packageJson.nx, includedScripts: [] },
     packageManager: `bun@${runtimeVersions.bun}`,
+    packageExtensions: { [convexAuthExtensionKey]: convexAuthTestExtension },
     private: true,
     scripts: { ...packageJson.scripts, ...scripts },
     type: "module",

@@ -1,3 +1,5 @@
+import compatibilitySettings from "../confect/_generated/tables/compatibilitySettings";
+import compatibilityRows from "../confect/_generated/tables/compatibilityRows";
 import { QueryStream, RegisteredFunctions } from "@confect/server";
 import { TestConfect } from "@confect/test";
 import { it } from "@effect/vitest";
@@ -8,6 +10,7 @@ import convexSchema from "../confect/_generated/convexSchema";
 import refs from "../confect/_generated/refs";
 import schema from "../confect/_generated/schema";
 import { DatabaseReader, DatabaseWriter, MutationCtx } from "../confect/_generated/services";
+import tableNames from "../confect/_generated/tableNames";
 import compatibilityImpl from "../confect/compatibility.impl";
 import type compatibilitySpec from "../confect/compatibility.spec";
 import { sChecked } from "../confect/tables/compatibilityRows";
@@ -16,9 +19,9 @@ import { CompatibilityFailure } from "../errors/compatibility";
 import { FooDefect, FooFailure, sFooSchemaIssue } from "../errors/foo";
 
 // Consumer-owned test registrations use the current two-argument public API.
-const registered = RegisteredFunctions.buildForGroup<typeof compatibilitySpec>(schema, compatibilityImpl);
+const registered = RegisteredFunctions.buildForGroup<typeof compatibilitySpec>(tableNames, compatibilityImpl);
 const Test = TestConfect.TestConfect<typeof schema>();
-const layer = TestConfect.layer(schema, convexSchema, {
+const layer = TestConfect.layer<typeof schema>(tableNames, convexSchema, {
   "../convex/_generated/api.js": () => import("../convex/_generated/api.js"),
   "../convex/compatibility.ts": () => import("../convex/compatibility"),
 });
@@ -30,8 +33,8 @@ it.effect("returns a configured and domain-qualified resource directly from data
     yield* t.run(
       E.gen(function* () {
         const writer = yield* DatabaseWriter;
-        yield* writer.table("compatibilitySettings").insert({ key: "shared", ownerKey: "owner", enabled: true });
-        yield* writer.table("compatibilityRows").insert({ key: "usable", score: 1, settingsKey: "shared", ownerKey: "owner" });
+        yield* writer.table(compatibilitySettings).insert({ key: "shared", ownerKey: "owner", enabled: true });
+        yield* writer.table(compatibilityRows).insert({ key: "usable", score: 1, settingsKey: "shared", ownerKey: "owner" });
         const configured = yield* compatibilityData.getConfiguredByKey("usable");
         expect(configured.settings.ownerKey).toBe(configured.ownerKey);
         expect((yield* compatibilityData.getUsableByKey("usable"))._id).toBe(configured._id);
@@ -55,15 +58,15 @@ it.effect("data owns expected missing-relation, inconsistent-configuration and d
     yield* t.run(
       E.gen(function* () {
         const writer = yield* DatabaseWriter;
-        yield* writer.table("compatibilitySettings").insert({ key: "shared", ownerKey: "owner", enabled: true });
-        yield* writer.table("compatibilitySettings").insert({ key: "disabled", ownerKey: "owner", enabled: false });
+        yield* writer.table(compatibilitySettings).insert({ key: "shared", ownerKey: "owner", enabled: true });
+        yield* writer.table(compatibilitySettings).insert({ key: "disabled", ownerKey: "owner", enabled: false });
         for (const row of [
           { key: "missing-relation", score: 1, settingsKey: "absent", ownerKey: "owner" },
           { key: "wrong-owner", score: 1, settingsKey: "shared", ownerKey: "other-owner" },
           { key: "unusable", score: 1, settingsKey: "disabled", ownerKey: "owner" },
           { key: "incomplete", score: 1 },
         ])
-          yield* writer.table("compatibilityRows").insert(row);
+          yield* writer.table(compatibilityRows).insert(row);
         expect((yield* compatibilityData.getConfiguredByKey("unusable")).settings.enabled).toBe(false);
         for (const [key, issue] of [
           ["missing", "not_found"],
@@ -118,14 +121,14 @@ it.effect("qualifies stable Confect codegen, named runners, codecs and cardinali
       E.gen(function* () {
         const reader = yield* DatabaseReader;
         const writer = yield* DatabaseWriter;
-        const rows = reader.table("compatibilityRows");
+        const rows = reader.table(compatibilityRows);
         const stream = () => rows.stream("by_key", (q) => q.eq("key", "one"));
         expect(O.isNone(yield* stream().pipe(QueryStream.unique))).toBe(true);
         expect((yield* rows.get("by_key", "one").pipe(E.flip))._tag).toBe("GetByIndexFailure");
-        yield* writer.table("compatibilityRows").insert({ key: "one", score: 1 });
+        yield* writer.table(compatibilityRows).insert({ key: "one", score: 1 });
         expect(O.getOrThrow(yield* stream().pipe(QueryStream.unique)).score).toBe(1);
         expect((yield* rows.get("by_key", "one")).score).toBe(1);
-        yield* writer.table("compatibilityRows").insert({ key: "one", score: 2 });
+        yield* writer.table(compatibilityRows).insert({ key: "one", score: 2 });
         expect((yield* stream().pipe(QueryStream.unique, E.flip))._tag).toBe("NotUniqueError");
         expect(
           O.getOrThrow(
@@ -143,7 +146,7 @@ it.effect("qualifies stable Confect codegen, named runners, codecs and cardinali
         expect(O.isSome(yield* stream().pipe(Stream.runHead))).toBe(true);
         expect((yield* rows.index("by_key", (q) => q.eq("key", "one")).collect()).length).toBe(2);
         expect((yield* rows.get("by_key", "one").pipe(E.exit))._tag).toBe("Failure");
-        yield* writer.table("compatibilityRows").insert({ key: "runner", score: 3 });
+        yield* writer.table(compatibilityRows).insert({ key: "runner", score: 3 });
         const ctx = yield* MutationCtx;
         yield* E.promise(() => ctx.db.insert("compatibilityRows", { key: "invalid-field", score: -1 }));
         expect((yield* rows.get("by_key", "invalid-field").pipe(E.flip))._tag).toBe("DocumentDecodeError");

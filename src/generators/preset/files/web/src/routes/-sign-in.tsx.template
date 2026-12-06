@@ -1,0 +1,39 @@
+import { api } from "@<%= workspace %>/backend/convex/_generated/api";
+import { Button } from "@<%= workspace %>/ui/components/button";
+import { useSignInWithGoogle, useOauth } from "@convex-dev/auth/methods/google/react";
+import { useState } from "react";
+
+import * as m from "#/paraglide/messages";
+
+export function SignIn() {
+  const { signIn } = useSignInWithGoogle(api.sessions);
+  const { flowError } = useOauth();
+  const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(false);
+  async function start() {
+    setPending(true);
+    setFailed(false);
+    try {
+      const result = await signIn({ redirectTo: new URL("/mon-espace", window.location.origin).href });
+      if (result.status === "error") setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          void start();
+        }}
+      >
+        {m.auth_google_continue()}
+      </Button>
+      {(failed || flowError !== null) && <p role="alert">{m.auth_failed()}</p>}
+    </div>
+  );
+}

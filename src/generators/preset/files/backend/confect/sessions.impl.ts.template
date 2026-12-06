@@ -1,0 +1,15 @@
+import { Layer as L } from "effect";
+
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import * as sessions from "./sessions";
+import spec from "./sessions.spec";
+
+export default GroupImpl.make(spec).pipe(
+  L.provide(FunctionImpl.make(spec, "signOut", sessions.signOut)),
+  L.provide(FunctionImpl.make(spec, "refreshSession", sessions.refreshSession)),
+  L.provide(FunctionImpl.make(spec, "isAuthenticated", sessions.isAuthenticated)),
+  L.provide(FunctionImpl.make(spec, "startSignInWithGoogle", sessions.startSignInWithGoogle)),
+  L.provide(FunctionImpl.make(spec, "completeSignInWithGoogle", sessions.completeSignInWithGoogle)),
+  L.provide(FunctionImpl.make(spec, "createUser", sessions.createUser)),
+  GroupImpl.finalize
+);

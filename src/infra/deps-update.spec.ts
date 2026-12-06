@@ -113,11 +113,11 @@ describe("dependency updater", () => {
         ]);
         expect(selectedVersions(updates)).toEqual({
           "@confect/core": "10.0.0",
-          "@effect/platform-node": "4.0.2",
+          "@effect/platform-node": "4.1.7",
           "@nx/devkit": "23.3.0",
           "@nx/js": "23.3.0",
           "@nx/oxlint": "23.3.0",
-          effect: "4.0.2",
+          effect: "4.1.7",
           nx: "23.3.0",
         });
         expect(
@@ -125,13 +125,13 @@ describe("dependency updater", () => {
             ({ stableCandidate, selected }) => isExactPackageVersion(stableCandidate) && isExactPackageVersion(selected)
           )
         ).toBe(true);
-        expect(versions).toContain('"@effect/platform-node": "4.0.2"');
-        expect(versions).toContain('effect: "4.0.2"');
+        expect(versions).toContain('"@effect/platform-node": "4.1.7"');
+        expect(versions).toContain('effect: "4.1.7"');
         expect(versions).toContain('"@nx/devkit": "23.3.0"');
         expect(versions).toContain('"@nx/oxlint": "23.3.0"');
         expect(versions).toContain('nx: "23.3.0"');
-        expect(manifest.dependencies["@effect/platform-node"]).toBe("4.0.2");
-        expect(manifest.dependencies.effect).toBe("4.0.2");
+        expect(manifest.dependencies["@effect/platform-node"]).toBe("4.1.7");
+        expect(manifest.dependencies.effect).toBe("4.1.7");
         expect(manifest.dependencies["@nx/devkit"]).toBe("23.3.0");
         expect(manifest.devDependencies["@nx/oxlint"]).toBe("23.3.0");
         expect(manifest.devDependencies.nx).toBe("23.3.0");
@@ -153,7 +153,11 @@ describe("dependency updater", () => {
   test("keeps coupled and registry-incompatible members on qualified exact versions", () => {
     expect(prereleaseChannels).toEqual({ nx: "next" });
     expect(compatibilityVersionOverrides).toEqual({
-      "@workos-inc/node": "10.14.0",
+      effect: "4.1.7",
+      "@effect/platform-node": "4.1.7",
+      "@effect/platform-node-shared": "4.1.7",
+      "@effect/tsgo": "0.76.0",
+      "@effect/vitest": "4.1.7",
       "oxlint-plugin-effect": "0.27.1",
       typescript: "6.0.3",
     });
@@ -178,7 +182,7 @@ describe("dependency updater", () => {
           });
         const updates = yield* updateDependencySources(root, compatibilityVersionOverrides, resolver);
         expect(selectedVersions(updates)).toEqual(compatibilityVersionOverrides);
-        expect(calls).toEqual(["@workos-inc/node", "oxlint-plugin-effect", "typescript"]);
+        expect(calls).toEqual(Object.keys(compatibilityVersionOverrides));
         for (const [name, selected] of Object.entries(compatibilityVersionOverrides)) {
           expect(updates[name]).toMatchObject({ held: true, selected, selector: "latest", stableCandidate: "99.0.0" });
           expect(O.fromNullishOr(updates[name].prereleaseCandidate)).toEqual(O.none());
@@ -589,7 +593,7 @@ describe("dependency updater", () => {
         expect(selectedVersions(updates)).toEqual({
           "@confect/core": "10.0.0",
           "@nx/js": "9.8.7",
-          effect: "4.0.0",
+          effect: "4.1.7",
           nx: "9.8.7",
           oxlint: "9.8.7",
           react: "9.8.7",
@@ -615,9 +619,9 @@ describe("dependency updater", () => {
           { nodeRange: ">=24.15 <25" }
         );
 
-        expect(updates.effect.selected).toBe("4.0.0");
+        expect(updates.effect.selected).toBe("4.1.7");
         expect(yield* fs.readFileString(path.join(root, "bun.lock"))).toBe("refreshed lockfile\n");
-        expect(yield* fs.readFileString(path.join(root, "src/generators/versions.ts"))).toContain('effect: "4.0.0"');
+        expect(yield* fs.readFileString(path.join(root, "src/generators/versions.ts"))).toContain('effect: "4.1.7"');
       }).pipe(E.scoped)
     )
   );

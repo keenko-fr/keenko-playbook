@@ -32,7 +32,7 @@ Internal registered functions serve actual execution boundaries, not ordinary Ty
 
 Function `args` callbacks return field maps; `returns`, `item`, and `error` callbacks return schemas. Omit `args` for no-argument functions. Table declarations still return object-shaped schemas and import `Table` from `@confect/core` so specs and generated table bindings stay client-safe. Codegen rejects reachable value imports of `@confect/server` from specs.
 
-Runners expose named methods. Destructure `runQuery`, `runMutation`, or `runAction` from the generated runner service before calling it. `StorageWriter.generateUploadUrl` is an Effect value; yield it directly. `TestConfect.layer(schema, convexSchema, modules)` returns a Layer directly, so provide the generated `TestConfect.layer` without an extra call. Each provision creates a fresh database.
+Runners expose named methods. Destructure `runQuery`, `runMutation`, or `runAction` from the generated runner service before calling it. `StorageWriter.generateUploadUrl` is an Effect value; yield it directly. `TestConfect.layer<typeof schema>(tableNames, convexSchema, modules)` returns a Layer directly, so provide the generated `TestConfect.layer` without an extra call. Each provision creates a fresh database.
 
 Run codegen after changing the Confect family. It owns container annotations: `Spec.Spec`, `DatabaseSchema.DatabaseSchema`, and `DataModel.DataModel` use records keyed by name. Read groups with `Spec.groups(spec)` and tables with `DatabaseSchema.tables(schema)`.
 
@@ -56,7 +56,7 @@ Effect/Confect callers decode the result as `void`. Callers using the generated 
 
 Table Schemas retain application-controlled persisted fields and Confect's document decoding. Export a separate `sFooDoc` only when the complete document contract is useful; do not require a Fields/Doc/Entity/Insert/Patch family. Derive system fields with the installed facility rather than manually recreating Convex `_id` or `_creationTime`.
 
-For Confect `10.3.1`, the verified API is:
+For Confect `11.0.0`, the verified API is:
 
 ```ts
 export const sFooDoc = SystemFields.extendWithSystemFields("foo", sFooFields);
@@ -144,7 +144,7 @@ Choose the read API from the contract's cardinality and how the result will be c
 
 These APIs are not interchangeable style choices. Do not introduce QueryStream merely for stylistic consistency or mechanically replace indexed single-resource lookups or legitimate collection reads.
 
-For the supported Confect `10.3.1` baseline, indexed `get(index, ...)` already calls Convex's `unique()` internally. Zero rows produce typed `GetByIndexFailure`; one row is decoded and returned; multiple rows cause a defect through the rejected uniqueness check. Keep indexed `get` when duplicates violate a single-resource invariant. Preserve the existing `get`/optional `find` absence distinction owned by [backend architecture](../../conventions/backend-architecture.md); absence is not automatically a defect.
+For the supported Confect `11.0.0` baseline, indexed `get(index, ...)` already calls Convex's `unique()` internally. Zero rows produce typed `GetByIndexFailure`; one row is decoded and returned; multiple rows cause a defect through the rejected uniqueness check. Keep indexed `get` when duplicates violate a single-resource invariant. Preserve the existing `get`/optional `find` absence distinction owned by [backend architecture](../../conventions/backend-architecture.md); absence is not automatically a defect.
 
 `QueryStream.unique` instead consumes an explicitly `0..1` stream:
 
@@ -164,15 +164,15 @@ With `reader` and `externalId` in scope, an `accounts` table indexed by `externa
 import { QueryStream } from "@confect/server";
 import { Effect as E, Option as O, Stream } from "effect";
 
-const singleAccount = reader.table("accounts").get("by_external_id", externalId);
+const singleAccount = reader.table(accounts).get("by_external_id", externalId);
 
 const optionalAccount = reader
-  .table("accounts")
+  .table(accounts)
   .stream("by_external_id", (q) => q.eq("externalId", externalId))
   .pipe(QueryStream.unique);
 
 const hasAccount = reader
-  .table("accounts")
+  .table(accounts)
   .stream("by_external_id", (q) => q.eq("externalId", externalId))
   .pipe(Stream.runHead, E.map(O.isSome));
 ```
@@ -185,7 +185,7 @@ If an explicit `0..1` query requires a predicate before `unique`, retain the Que
 
 ```ts
 const optionalCustomerAccount = reader
-  .table("accounts")
+  .table(accounts)
   .stream("by_external_id", (q) => q.eq("externalId", externalId))
   .pipe(
     QueryStream.filter((account) => account.externalId.startsWith("customer:")),
@@ -197,7 +197,7 @@ const optionalCustomerAccount = reader
 
 Use ordered `merge`, key-prefix deduplication through `distinct`, key-range `narrow`, `reverse`, joins through `flatMap`, and similar QueryStream operations only when their specific query/key semantics are materially required. The verified version exports `distinct`, not `deduplicate`. This is not a requirement to rewrite ordinary reads with streams.
 
-QueryStream is experimental in Confect `10.3.1`; its API may change between releases. Reverify installed source/types before adopting syntax on another baseline. See first-party [reading](https://confect.dev/server/database/reading) and [streams](https://confect.dev/server/database/streams) documentation for API details. Stream pagination also has its own reactive-client integration requirements; verify those before exposing a paginated contract.
+QueryStream is experimental in Confect `11.0.0`; its API may change between releases. Reverify installed source/types before adopting syntax on another baseline. See first-party [reading](https://confect.dev/server/database/reading) and [streams](https://confect.dev/server/database/streams) documentation for API details. Stream pagination also has its own reactive-client integration requirements; verify those before exposing a paginated contract.
 
 Boolean persistence predicates such as `hasCurrentByFooId` may remain local to an impl or an extracted data or feature responsibility. Extracted operations use operation/coherent-group sections with the adjacency and private-helper placement rules in [backend file topology](../../conventions/backend-file-topology.md), which remains the grammar owner.
 
@@ -207,9 +207,15 @@ Preserve the semantic difference between `S.optionalKey` and `S.optional`; expli
 
 Operation-local patch args stay with their impl/data/feature owner. Runtime Patch representations belong in the resource schema module only when a real boundary/shared contract justifies them.
 
+## Confect 11 generated handles
+
+DatabaseReader and DatabaseWriter select generated table handles: import `accounts` from `./_generated/tables/accounts` and call `reader.table(accounts)` or `writer.table(accounts)`. Import only the handles the operation uses. A raw Convex context still uses Convex table-name strings. This API change does not change query cardinality, codec handling, authorization or persistence ownership.
+
+Implementations import `FunctionImpl` and `GroupImpl` from `_generated/server`, then call `FunctionImpl.make(spec, name, handler)` and `GroupImpl.make(spec)`. Do not pass the runtime database schema to these builders. In tests, use `TestConfect.layer<typeof schema>(tableNames, convexSchema, modules)` with generated `_generated/tableNames`. Keep `schema` as a type import where it is used only as a type. Regenerate and review the consumer's authored call sites and outputs when upgrading; Keenko migrations do not rewrite consumer application source.
+
 ## Versions and generated code
 
-For Confect `10.3.1`, treat both `confect/_generated/` and the sibling `convex/` directory as generator-owned targets. Do not edit generated root Convex entrypoints such as `convex/schema.ts` or generated function modules manually. The supported authored exceptions inside `convex/` are `tsconfig.json` and `convex.config.ts`; keep those under normal authored-source ownership and typecheck the Convex runtime through `convex/tsconfig.json`.
+For Confect `11.0.0`, treat both `confect/_generated/` and the sibling `convex/` directory as generator-owned targets. Do not edit generated root Convex entrypoints such as `convex/schema.ts` or generated function modules manually. The supported authored exceptions inside `convex/` are `tsconfig.json` and `convex.config.ts`; keep those under normal authored-source ownership and typecheck the Convex runtime through `convex/tsconfig.json`.
 
 Confect-generated deployment/runtime modules are source-required generated artifacts for the checked-in application shape. Track them when the repository deploys/tests from source and regenerate them through the repository's canonical codegen command after Confect inputs change. The sibling official Convex `convex/_generated/api.*` surface has a distinct lifecycle: after generated Convex module topology changes, refresh it through the configured official `convex dev` workflow. Offline CI may validate the committed surface but cannot prove that deployment-bound API output is fresh. Make CI detect drift across generated targets while excluding the authored `convex/` exceptions from generator-byte comparison.
 

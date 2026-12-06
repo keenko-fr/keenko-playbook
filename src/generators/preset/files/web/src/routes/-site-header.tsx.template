@@ -1,6 +1,6 @@
 import { Button, buttonVariants } from "@<%= workspace %>/ui/components/button";
+import { useAuthActions } from "@convex-dev/auth/react";
 import { Link, linkOptions } from "@tanstack/react-router";
-import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { Authenticated, Unauthenticated } from "convex/react";
 import { LogInIcon, LogOutIcon } from "lucide-react";
 
@@ -15,7 +15,7 @@ const navs = linkOptions([
 
 // COMPONENT -------------------------------------------------------------------------------------------------------------------------------
 export function SiteHeader() {
-  const { signOut } = useAuth();
+  const { signOut } = useAuthActions();
 
   return (
     <header className="bg-card text-card-foreground sticky top-0 z-50 flex w-full items-center justify-between gap-4 border-b p-2">
@@ -33,12 +33,7 @@ export function SiteHeader() {
       </nav>
       <aside className="flex gap-1">
         <Unauthenticated>
-          <Link
-            to="/api/auth/sign-in"
-            reloadDocument
-            aria-label={m.that_brave_falcon_twirl()}
-            className={buttonVariants({ variant: "outline", size: "icon" })}
-          >
+          <Link to="/mon-espace" aria-label={m.that_brave_falcon_twirl()} className={buttonVariants({ variant: "outline", size: "icon" })}>
             <LogInIcon />
           </Link>
         </Unauthenticated>

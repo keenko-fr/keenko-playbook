@@ -8,7 +8,6 @@ import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
 import { Effect as E, FileSystem, Layer as L, Option as O, Path, Schema as S, Struct } from "effect";
 import { describe, expect, test } from "vitest";
 
-import { authkitPatchKey, authkitPatchPath } from "../../compatibility/authkit-test.js";
 import type { PackageJson } from "../helpers.js";
 import { packageVersions, runtimeVersions } from "../versions.js";
 import { START_ROUTE_TREE_FOOTER, webDependencies, webDevDependencies } from "./helpers/apps-web.js";
@@ -116,18 +115,7 @@ describe("keenko preset", () => {
           expect(manifest.devDependencies?.vitest).toBeUndefined();
         }
       }
-      expect(count).toBe(76);
-    })
-  );
-  it.live("generates the version-specific native Bun AuthKit test patch", () =>
-    E.gen(function* () {
-      const tree = yield* generatePreset();
-      expect(readJson<{ patchedDependencies: Record<string, string> }>(tree, "package.json").patchedDependencies[authkitPatchKey]).toBe(
-        authkitPatchPath
-      );
-      expect(tree.read(authkitPatchPath, "utf-8")).toBe(
-        yield* readTemplate(new URL("../../compatibility/files/workos-authkit-0.2.10.patch", import.meta.url))
-      );
+      expect(count).toBe(75);
     })
   );
   test("disables the Nx TUI for initial codegen while preserving the parent environment", () => {
@@ -457,20 +445,7 @@ describe("keenko preset", () => {
 
       expect(readJson(tree, "convex.json")).toEqual({
         $schema: "./node_modules/convex/schemas/convex.schema.json",
-        authKit: {
-          dev: {
-            configure: {
-              appHomepageUrl: "http://localhost:3210",
-              corsOrigins: ["http://localhost:3210"],
-              redirectUris: ["http://localhost:3210/api/auth/callback"],
-            },
-            localEnvVars: {
-              WORKOS_API_KEY: `\${authEnv.WORKOS_API_KEY}`,
-              WORKOS_CLIENT_ID: `\${authEnv.WORKOS_CLIENT_ID}`,
-              WORKOS_REDIRECT_URI: "http://localhost:3210/api/auth/callback",
-            },
-          },
-        },
+
         functions: "packages/backend/convex",
       });
       expect(tree.exists("apps/web/.env.local")).toBe(false);
@@ -561,8 +536,8 @@ describe("keenko preset", () => {
       expect(rootRoute).not.toContain("MyRouterContext");
       expect(rootRoute).toContain("title: m.calm_green_otter()");
       expect(rootRoute).toContain(`notFoundComponent: () => <h1 className="text-3xl font-bold">{m.plain_dark_angelfish_scoop()}</h1>`);
-      expect(router).toContain("<AuthKitProvider>");
-      expect(router).toContain("<ConvexProviderWithAuth client={convexClient} useAuth={useAuthFromWorkOS}>");
+      expect(router).toContain("<ConvexAuthProvider");
+      expect(router).toContain("api={api.sessions}");
       expect(rootRoute).not.toContain("<ConvexProvider");
 
       expect(oxlintConfig).toContain('files: ["apps/**/*.{ts,tsx}"]');
@@ -693,145 +668,21 @@ describe("keenko preset", () => {
     })
   );
 
-  it.live("scaffolds the fixed WorkOS AuthKit baseline without tracked credentials", () =>
+  it.live("scaffolds mandatory Convex Auth with application-owned users and no WorkOS provisioning", () =>
     E.gen(function* () {
       const tree = yield* generatePreset("acme");
-      const rootPackageJson = readJson<PackageJson>(tree, "package.json");
-      const webPackageJson = readJson<PackageJson>(tree, "apps/web/package.json");
-      const backendPackageJson = readJson<PackageJson>(tree, "packages/backend/package.json");
-      const authSmoke = O.getOrThrow(O.fromNullishOr(tree.read("apps/web/e2e/auth.e2e.ts", "utf-8")));
-
-      expect(webPackageJson.dependencies).toMatchObject({
-        "@acme/backend": "workspace:*",
-        "@confect/core": packageVersions["@confect/core"],
-        "@workos/authkit-tanstack-react-start": packageVersions["@workos/authkit-tanstack-react-start"],
-      });
-      expect(webPackageJson.dependencies).not.toHaveProperty("@confect/react");
-      expect(webPackageJson.devDependencies?.["@playwright/test"]).toBe(packageVersions["@playwright/test"]);
-      expect(webPackageJson.devDependencies).not.toHaveProperty("@workos-inc/node");
-      expect(webPackageJson.scripts?.["test:auth:e2e"]).toBe("playwright test --config playwright.config.ts --headed --workers=1");
-      expect(rootPackageJson.scripts?.["test:auth:e2e"]).toBe("bun --env-file=../../.env.local run --cwd apps/web test:auth:e2e");
-      expect(authSmoke).toContain("request.isNavigationRequest()");
-      expect(authSmoke).toContain("await page.pause()");
-      expect(authSmoke).toContain('page.getByTestId("convex-authenticated")');
-      expect(authSmoke).toContain('page.getByTestId("workos-user-synchronized")');
-      expect(authSmoke).toContain("url.origin !== applicationOrigin");
-      expect(authSmoke).not.toContain("/(?:authkit|workos)/u");
-      expect(authSmoke).not.toMatch(/AUTH_E2E_EMAIL_DOMAIN|createUser|deleteUser|Password|Continue with email/u);
-      expect(backendPackageJson.dependencies).toMatchObject(
-        Struct.pick(packageVersions, ["@convex-dev/workos-authkit", "@workos-inc/authkit-react", "@workos-inc/node"])
-      );
-      expect(backendPackageJson.exports).toEqual({
-        "./confect/_generated/refs": "./confect/_generated/refs.js",
-        "./convex/_generated/api": {
-          default: "./convex/_generated/api.js",
-          types: "./convex/_generated/api.d.ts",
-        },
-      });
-
-      for (const file of [
-        "apps/web/src/start.ts",
-        "apps/web/src/routes/api/auth/callback.tsx",
-        "apps/web/src/routes/api/auth/sign-in.tsx",
-        "apps/web/src/routes/mon-espace.tsx",
-        "apps/web/src/server/auth.ts",
-        "apps/web/e2e/auth.e2e.ts",
-        "apps/web/playwright.config.ts",
-        "packages/backend/confect/auth.ts",
-        "packages/backend/confect/identity.spec.ts",
-        "packages/backend/confect/identity.impl.ts",
-        "packages/backend/confect/http.ts",
-        "packages/backend/confect/workos.ts",
-        "packages/backend/confect/workos.spec.ts",
-        "packages/backend/confect/workos.impl.ts",
-        "packages/backend/convex/_generated/api.d.ts",
-        "packages/backend/convex/_generated/api.js",
-      ])
-        expect(tree.exists(file)).toBe(true);
-
-      const convexConfig = O.getOrThrow(O.fromNullishOr(tree.read("packages/backend/convex/convex.config.ts", "utf-8")));
-      const generatedApi = O.getOrThrow(O.fromNullishOr(tree.read("packages/backend/convex/_generated/api.d.ts", "utf-8")));
-      const identitySpec = O.getOrThrow(O.fromNullishOr(tree.read("packages/backend/confect/identity.spec.ts", "utf-8")));
-      const identityImpl = O.getOrThrow(O.fromNullishOr(tree.read("packages/backend/confect/identity.impl.ts", "utf-8")));
-      const workspaceRoute = O.getOrThrow(O.fromNullishOr(tree.read("apps/web/src/routes/mon-espace.tsx", "utf-8")));
-      const oxlintConfig = tree.read("oxlint.config.ts", "utf-8");
-
-      expect(convexConfig).toContain('"@convex-dev/workos-authkit/convex.config"');
-      expect(convexConfig).toContain("WORKOS_API_KEY: v.string()");
-      expect(convexConfig).toContain("WORKOS_CLIENT_ID: v.string()");
-      expect(convexConfig).toContain("WORKOS_WEBHOOK_SECRET: v.optional(v.string())");
-      const workOSClient = O.getOrThrow(O.fromNullishOr(tree.read("packages/backend/confect/workos.ts", "utf-8")));
-      const workOSSpec = O.getOrThrow(O.fromNullishOr(tree.read("packages/backend/confect/workos.spec.ts", "utf-8")));
-      expect(workOSClient).toContain('"@convex-dev/workos-authkit"');
-      expect(workOSSpec).toContain('FunctionSpec.convexInternalMutation<typeof backfillUsers>()("backfillUsers")');
-      expect(tree.read("packages/backend/confect/auth.ts", "utf-8")).toContain("WORKOS_CLIENT_ID");
-      expect(tree.read("packages/backend/confect/auth.ts", "utf-8")).toContain("O.fromUndefinedOr(clientId).pipe(");
-      expect(identityImpl).toContain('CFG.String("WORKOS_CLIENT_ID").pipe(E.orDie)');
-      expect(tree.read("apps/web/src/start.ts", "utf-8")).toContain('"@workos/authkit-tanstack-react-start"');
-      expect(generatedApi).toContain("identity: typeof");
-      expect(generatedApi).toContain("workos: typeof");
-      expect(generatedApi).not.toContain("authentication: typeof");
-
-      for (const file of [
-        "packages/backend/confect/authentication.ts",
-        "packages/backend/confect/authentication.spec.ts",
-        "packages/backend/confect/authentication.impl.ts",
-        "packages/backend/confect/identity.ts",
-      ])
-        expect(tree.exists(file)).toBe(false);
-
-      for (const functionName of ["findCurrent", "getCurrent", "findSynchronized"])
-        expect(identitySpec).toContain(`name: "${functionName}"`);
-      expect(identitySpec.split("FunctionSpec.publicQuery")).toHaveLength(4);
-      expect(identitySpec).toContain("returns: () => Schema.OptionFromNullOr(sCurrentIdentity)");
-      expect(identitySpec).toContain("returns: () => sCurrentIdentity");
-      expect(identitySpec).toContain("error: () => AuthenticationRequired");
-      expect(identitySpec).toContain("returns: () => Schema.OptionFromNullOr(sSynchronizedIdentity)");
-
-      expect(workspaceRoute).toContain("api.identity.findCurrent");
-      expect(workspaceRoute).toContain("api.identity.findSynchronized");
-      expect(workspaceRoute).not.toContain("workOSUserSynchronized");
-      expect(identitySpec).toContain(
-        "// SCHEMAS ---------------------------------------------------------------------------------------------------------------------------------"
-      );
-      expect(identitySpec).toContain(
-        "// SPEC ------------------------------------------------------------------------------------------------------------------------------------"
-      );
-      expect(identitySpec).toContain(
-        "// QUERIES -------------------------------------------------------------------------------------------------------------------------------"
-      );
-      expect(identityImpl).toContain(
-        "// GROUP -----------------------------------------------------------------------------------------------------------------------------------"
-      );
-      const internalsAt = identityImpl.indexOf("// INTERNALS ");
-      const groupAt = identityImpl.indexOf("// GROUP ");
-      const helperAt = identityImpl.indexOf("function toCurrentIdentity(");
-      expect(internalsAt).toBeGreaterThan(0);
-      expect(groupAt).toBeGreaterThan(internalsAt);
-      expect(helperAt).toBeGreaterThan(internalsAt);
-      expect(helperAt).toBeLessThan(groupAt);
-      for (const functionName of ["findCurrent", "getCurrent", "findSynchronized"])
-        expect(identityImpl.slice(0, internalsAt)).toContain(`const ${functionName} = FunctionImpl.make(`);
-      expect(
-        identityImpl
-          .slice(groupAt)
-          .split("\n")
-          .filter((line) => /^\/\/ [A-Z ]+ -+$/u.test(line))
-      ).toHaveLength(1);
-      expect(oxlintConfig).toContain('files: ["packages/backend/**/*.ts"]');
-      expect(oxlintConfig).not.toContain("effect/noEffectRunInTests");
-      expect(rootPackageJson.devDependencies?.["oxlint-plugin-effect"]).toBe(packageVersions["oxlint-plugin-effect"]);
-      expect(oxlintConfig).not.toContain("packages/backend/confect/identity.impl.ts");
-      expect(oxlintConfig).not.toContain("packages/backend/confect/authentication.ts");
-      for (const rule of ["effect/noAsyncFunction", "effect/noNewError", "effect/noNullish", "effect/noThrowStatement"])
-        expect(oxlintConfig).not.toContain(`"${rule}": "off"`);
-      expect(tree.read(".env.example", "utf-8")).not.toContain("WORKOS_WEBHOOK_SECRET=");
-      expect(tree.read(".env.example", "utf-8")).not.toContain("AUTH_E2E_EMAIL_DOMAIN=");
-      expect(tree.read(".env.example", "utf-8")).not.toMatch(/(?:client_|sk_|whsec_)[A-Za-z0-9]/u);
-      expect(backendPackageJson.scripts?.codegen).toBe("confect codegen");
-      expect(backendPackageJson.scripts?.dev).toBe("confect dev");
-      expect(tree.exists(".env.local")).toBe(false);
-      expect(tree.read(".gitignore", "utf-8")).toContain("/.env.local");
+      const backend = readJson<PackageJson>(tree, "packages/backend/package.json");
+      const web = readJson<PackageJson>(tree, "apps/web/package.json");
+      expect(backend.dependencies?.["@convex-dev/auth"]).toBe(packageVersions["@convex-dev/auth"]);
+      expect(web.dependencies?.["@convex-dev/auth"]).toBe(packageVersions["@convex-dev/auth"]);
+      expect(tree.exists("packages/backend/confect/tables/users.ts")).toBe(true);
+      expect(tree.read("packages/backend/confect/identity.impl.ts", "utf-8")).toContain("getAuthUserId(ctx)");
+      expect(tree.read("packages/backend/confect/sessions.ts", "utf-8")).toContain('ctx.db.insert("users", {})');
+      expect(tree.read("apps/web/src/router.tsx", "utf-8")).toContain("ConvexAuthProvider");
+      expect(tree.read("convex.json", "utf-8")).not.toContain("authKit");
+      expect(tree.exists("apps/web/src/routes/api/auth/callback.tsx")).toBe(false);
+      expect(tree.exists("packages/backend/confect/workos.ts")).toBe(false);
+      expect(tree.exists("patches/keenko-workos-authkit-0.2.10.patch")).toBe(false);
     })
   );
 
@@ -980,7 +831,7 @@ describe("keenko preset", () => {
 
       expect(tree.exists(".keenko/docs/core/tooling.md")).toBe(true);
 
-      for (const stack of ["confect", "convex", "workos-authkit"])
+      for (const stack of ["confect", "convex", "convex-auth"])
         expect(tree.read(`.keenko/docs/stacks/${stack}/README.md`, "utf-8")).toBe(
           yield* readTemplate(new URL(`../sync/files/docs/stacks/${stack}/README.md`, import.meta.url))
         );

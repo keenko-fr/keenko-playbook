@@ -42,4 +42,4 @@ Use TanStack Intent/current package guidance for exact APIs.
 
 ## Authentication
 
-WorkOS AuthKit Hosted UI is the default. Use the official TanStack Start AuthKit middleware, callback/sign-in handlers, `AuthKitProvider`, and `getAuth`/`useAuth` APIs directly. Routes stay public unless their loader explicitly requires authentication. Preserve TanStack Start's CSRF middleware when adding AuthKit request middleware. See `../workos-authkit/README.md` for the full cross-stack contract.
+Public pages retain SSR. Use the official Convex Auth React provider for client-side authentication by default. The protected UI waits for session restoration; backend operations independently enforce authentication and business authorization. Keep TanStack Start CSRF middleware. See `../convex-auth/README.md`.
