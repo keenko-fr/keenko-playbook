@@ -1454,6 +1454,7 @@ const reconcileConsumerAuth = E.fn("product.reconcileConsumerAuth")(function* (w
     "backend/confect/sessions.impl.ts",
     "backend/confect/tables/users.ts",
     "backend/test/identity.test.ts",
+    "backend/vitest.config.ts",
     "web/messages/en.json",
     "web/messages/fr.json",
     "backend/convex/convex.config.ts",

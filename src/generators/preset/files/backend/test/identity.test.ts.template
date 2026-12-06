@@ -1,15 +1,13 @@
 /* oxlint-disable effect/noAsyncFunction, effect/noGlobals -- The native convex-test host exercises registered deployment functions and component behavior. */
 import { registerCore, sessionIdentity } from "@convex-dev/auth/test";
 import { convexTest } from "convex-test";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
 import { components } from "../confect/_generated/components";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 
 const modules = import.meta.glob("../convex/**/*.{ts,js}");
-
-afterEach(() => vi.unstubAllEnvs());
 
 test("anonymous and unknown sessions cannot call the protected backend directly", async () => {
   const t = convexTest(schema, modules);
@@ -25,7 +23,6 @@ test("anonymous and unknown sessions cannot call the protected backend directly"
 });
 
 test("sign-out revokes previously valid sessions and backend access", async () => {
-  vi.stubEnv("CONVEX_CLOUD_URL", "https://some-deployment.convex.cloud");
   const t = convexTest(schema, modules);
   registerCore(t);
   const userId = await t.mutation(internal.sessions.createUser, {
@@ -51,13 +48,14 @@ test("sign-out revokes previously valid sessions and backend access", async () =
   expect(await restored.query(api.identity.getCurrent, {})).toBe(userId);
   expect(await restored.query(api.sessions.isAuthenticated, {})).toBe(true);
   expect(await t.mutation(api.sessions.signOut, { refreshToken: refresh.tokens.refreshToken })).toBeNull();
-  for (const caller of [original, restored]) {
-    expect(await caller.query(api.sessions.isAuthenticated, {})).toBe(false);
-    expect(await caller.query(api.identity.findCurrent, {})).toBeNull();
-    await expect(caller.query(api.identity.getCurrent, {})).rejects.toThrow();
-  }
-  for (const refreshToken of [tokens.refreshToken, refresh.tokens.refreshToken])
-    expect(await t.mutation(api.sessions.refreshSession, { refreshToken })).toEqual({ kind: "noSession" });
+  expect(await original.query(api.sessions.isAuthenticated, {})).toBe(false);
+  expect(await restored.query(api.sessions.isAuthenticated, {})).toBe(false);
+  expect(await original.query(api.identity.findCurrent, {})).toBeNull();
+  expect(await restored.query(api.identity.findCurrent, {})).toBeNull();
+  await expect(original.query(api.identity.getCurrent, {})).rejects.toThrow();
+  await expect(restored.query(api.identity.getCurrent, {})).rejects.toThrow();
+  expect(await t.mutation(api.sessions.refreshSession, { refreshToken: tokens.refreshToken })).toEqual({ kind: "noSession" });
+  expect(await t.mutation(api.sessions.refreshSession, { refreshToken: refresh.tokens.refreshToken })).toEqual({ kind: "noSession" });
   expect(await t.run(async (ctx) => await ctx.db.get("users", userId))).not.toBeNull();
 });
 
