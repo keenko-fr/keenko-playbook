@@ -284,6 +284,30 @@ describe("keenko sync", () => {
     })
   );
 
+  it.live("preserves independent Convex integration guidance alongside the auth replacement", () =>
+    E.gen(function* () {
+      const tree = createTreeWithEmptyWorkspace();
+      yield* runSync(tree);
+      const guide = tree.read(".keenko/docs/stacks/convex/README.md", "utf-8");
+      for (const contract of [
+        "## Native boundaries",
+        "do not wrap generated Convex `api` in a Keenko facade",
+        "native reactive Convex pagination through `usePaginatedQuery`",
+        "URL-owned pagination instead uses TanStack Router plus TanStack Query",
+        "application files become project-owned after creation",
+        "seeds authentic first-party output matching its fixed initial module topology",
+        "cannot independently prove that deployment-bound output is fresh after a topology change",
+        "Browser callers consume encoded/plain-JavaScript representations by default",
+        "Reactive Convex queries normally do not need manual TanStack Query invalidation",
+        "Optimistic updates are optional UX improvements",
+        "Use official Convex agent skills as first-party operational guidance",
+      ])
+        expect(guide).toContain(contract);
+      expect(guide).toContain("getAuthUserId(ctx)");
+      expect(guide).not.toContain("## AuthKit");
+    })
+  );
+
   it.live("replaces contradictory backend conventions without rewriting application-owned source", () =>
     E.gen(function* () {
       const tree = createTreeWithEmptyWorkspace();

@@ -3,11 +3,12 @@ import { spawnSync } from "node:child_process";
 
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { it } from "@effect/vitest";
-import { readJson, type Tree } from "@nx/devkit";
+import { readJson, updateJson, type Tree } from "@nx/devkit";
 import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
-import { Effect as E, FileSystem, Layer as L, Option as O, Path, Schema as S, Struct } from "effect";
+import { Cause as C, Effect as E, Exit, FileSystem, Layer as L, Option as O, Path, Schema as S, Struct } from "effect";
 import { describe, expect, test } from "vitest";
 
+import { convexAuthExtensionKey, convexAuthTestExtension } from "../../compatibility/convex-auth.js";
 import type { PackageJson } from "../helpers.js";
 import { packageVersions, runtimeVersions } from "../versions.js";
 import { START_ROUTE_TREE_FOOTER, webDependencies, webDevDependencies } from "./helpers/apps-web.js";
@@ -87,6 +88,36 @@ const readTemplate = (source: URL) =>
 
 // TESTS -----------------------------------------------------------------------------------------------------------------------------------
 describe("keenko preset", () => {
+  it.live("preserves consumer package extensions and installs the exact auth correction", () =>
+    E.gen(function* () {
+      const tree = createTreeWithEmptyWorkspace();
+      const extensions = {
+        "consumer@1": { dependencies: { other: "1.0.0" } },
+        "@convex-dev/auth@^1": { peerDependencies: { vite: "^7" } },
+        [convexAuthExtensionKey]: convexAuthTestExtension,
+      };
+      updateJson<PackageJson>(tree, "package.json", (manifest) => ({ ...manifest, packageExtensions: extensions }));
+      yield* runPreset(tree);
+      expect(readJson<{ packageExtensions: object }>(tree, "package.json").packageExtensions).toEqual(extensions);
+    })
+  );
+
+  for (const selector of [convexAuthExtensionKey, "@convex-dev/auth@*", "@convex-dev/auth@^2"])
+    it.live(`rejects conflicting ${selector} metadata before writing the preset`, () =>
+      E.gen(function* () {
+        const tree = createTreeWithEmptyWorkspace();
+        updateJson<PackageJson>(tree, "package.json", (manifest) => ({
+          ...manifest,
+          packageExtensions: { [selector]: { peerDependencies: { vite: "^7" } } },
+        }));
+        const before = tree.listChanges();
+        const result = yield* E.exit(runPreset(tree));
+        expect(Exit.isFailure(result)).toBe(true);
+        if (Exit.isFailure(result)) expect(C.pretty(result.cause)).toMatch(/KEE-67.*selector/u);
+        expect(tree.listChanges()).toEqual(before);
+      })
+    );
+
   it.live("owns the current dependency slots across the five generated roles", () =>
     E.gen(function* () {
       const tree = yield* generatePreset();

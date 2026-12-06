@@ -557,7 +557,7 @@ const verifyBackendTestOwnership = E.fn("product.verifyBackendTestOwnership")(fu
     yield* command(backend, env, "bun", ["x", "vitest", "run", "--reporter=json", `--outputFile=${report}`]);
     const result = yield* S.decodeEffect(sVitestReport)(yield* fs.readFileString(report));
     yield* assert(
-      result.numTotalTests === 4 && result.numPassedTests === 4 && result.testResults.length === 3,
+      result.numTotalTests === 5 && result.numPassedTests === 5 && result.testResults.length === 3,
       "Backend verification discovered tests outside the two authored ownership fixtures"
     );
     yield* assert(
@@ -565,7 +565,7 @@ const verifyBackendTestOwnership = E.fn("product.verifyBackendTestOwnership")(fu
         .flatMap((file) => file.assertionResults.map((test) => test.fullName))
         .toSorted()
         .join("|") ===
-        "anonymous and revoked sessions cannot call the protected backend directly|authored Node ownership|authored integration ownership|the application creates distinct users without merging provider identities by email",
+        "anonymous and unknown sessions cannot call the protected backend directly|authored Node ownership|authored integration ownership|sign-out revokes previously valid sessions and backend access|the application creates distinct users without merging provider identities by email",
       "Backend authored fixtures did not run exactly once in their intended environments"
     );
     yield* Console.log(
@@ -716,7 +716,8 @@ const verifyTestingTuple = E.fn("product.verifyTestingTuple")(function* (
       executed.toSorted().join("|") ===
         [
           ...expected.map((name) => `KEE-54 ${name}`),
-          "anonymous and revoked sessions cannot call the protected backend directly",
+          "anonymous and unknown sessions cannot call the protected backend directly",
+          "sign-out revokes previously valid sessions and backend access",
           "the application creates distinct users without merging provider identities by email",
         ]
           .toSorted()

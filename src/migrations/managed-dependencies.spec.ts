@@ -193,6 +193,24 @@ describe("KEE-67 infrastructure retirement", () => {
     })
   );
 
+  for (const selector of ["@convex-dev/auth@*", "@convex-dev/auth@^2", "@convex-dev/auth@>=2.0.0 <3"])
+    it.live(`rejects overlapping ${selector} before any retirement or dependency writes`, () =>
+      E.gen(function* () {
+        const tree = yield* legacy;
+        updateJson<PackageJson>(tree, "package.json", (manifest) => ({
+          ...manifest,
+          devDependencies: {},
+          packageExtensions: {
+            [convexAuthExtensionKey]: convexAuthTestExtension,
+            [selector]: { dependencies: { vite: "1.0.0" } },
+          },
+        }));
+        const before = tree.listChanges();
+        expect(() => migrate(tree)).toThrow(/KEE-67.*selector/u);
+        expect(tree.listChanges()).toEqual(before);
+      })
+    );
+
   for (const conflict of ["patch", "mapping", "extension", "provisioning", "shared asset", "compiler"])
     it.live(`rejects a customized ${conflict} before changing anything`, () =>
       E.gen(function* () {
