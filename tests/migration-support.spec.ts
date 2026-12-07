@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { readJsonFile } from "@nx/devkit";
 import { Migrator, type ResolvedMigrationConfiguration } from "nx/src/command-line/migrate/migrate";
 
-const target = "1.0.8-rc.0";
+const target = "2.0.0-rc.0";
 const config = readJsonFile<ResolvedMigrationConfiguration>("migrations.json");
 
 describe("current supported native migration selection", () => {
@@ -17,7 +17,7 @@ describe("current supported native migration selection", () => {
       const file = files[index];
       const sourceLabel = file === "README.md" ? "published stable" : "published";
       expect(content).toContain(`${sourceLabel} \`${version}\``);
-      expect(content).toContain("`1.0.8-convex-auth`");
+      expect(content).toContain("`2.0.0-convex-auth`");
       expect(content).not.toContain("1.0.7-managed-dependencies");
       expect(content).not.toContain("1.0.7-rc.0");
       expect(content).toContain("consumer-owned");
@@ -28,7 +28,7 @@ describe("current supported native migration selection", () => {
   });
 
   for (const source of ["1.0.7"])
-    for (const version of [target, "1.0.8"])
+    for (const version of [target, "2.0.0"])
       test(`${source} selects the dependency migration for ${version}`, async () => {
         const migrator = new Migrator({
           fetch: async () => ({ ...config, version }),
@@ -46,7 +46,7 @@ describe("current supported native migration selection", () => {
         const plan = await migrator.migrate("keenko", version);
         expect(
           plan.migrations.map(({ name, package: owner, version: migrationVersion }) => ({ name, owner, version: migrationVersion }))
-        ).toEqual([{ name: "1.0.8-convex-auth", owner: "keenko", version: target }]);
+        ).toEqual([{ name: "2.0.0-convex-auth", owner: "keenko", version: target }]);
         expect(plan.packageUpdates).toEqual({ keenko: { addToPackageJson: false, version } });
       });
 });

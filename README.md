@@ -35,7 +35,7 @@ From the created project, bun run check is the canonical merge-ready verificatio
 
 Default direct forward support is immediately preceding stable → current stable. The next candidate supports published stable `1.0.7`, owned by `tests/fixtures/upgrade-source.json`. New projects start current. Prereleases are not permanent supported origins; older stable releases are outside the default direct-support window. There is no default guarantee of recovery through sequential historical releases. A release may explicitly widen the source window for a concrete product requirement.
 
-KEE-67 replaces WorkOS AuthKit with Convex Auth v2 alongside the dependency refresh. The current candidate uses the `1.0.8-convex-auth` native migration for Keenko-owned dependency slots, compatibility assets and required infrastructure configuration. Application source and existing identity/business data remain consumer-owned. See the [qualification report](docs/reports/kee-67.md) for the tuple, narrow Auth 2.1.0 metadata exception and remaining acceptance gates.
+KEE-67 replaces WorkOS AuthKit with Convex Auth v2 alongside the dependency refresh. The current candidate uses the `2.0.0-convex-auth` native migration for Keenko-owned dependency slots, compatibility assets and required infrastructure configuration. Application source and existing identity/business data remain consumer-owned. See the [qualification report](docs/reports/kee-67.md) for the tuple, narrow Auth 2.1.0 metadata exception and remaining acceptance gates.
 
 Before planning an upgrade, inspect any existing `migrations.json`. Finish its pending work using its published owner, or verify every entry is already satisfied and archive the reviewed plan. Nx does not infer completion from the installed Keenko version. Never overwrite pending work or replace it with an empty plan. See [residual-plan recovery](src/generators/sync/files/docs/core/migrations.md#residual-plan-recovery).
 
@@ -54,7 +54,7 @@ bun run codegen
 bun run check
 ```
 
-For published `1.0.7` → the current candidate, require the `keenko` / `1.0.8-convex-auth` entry and execute it. Use Bun >=1.4.4 for both installs. Before final codegen/check, explicitly adapt consumer-owned authentication source and verify the project’s identity cutover plan using the [Convex Auth upgrade guidance](src/generators/sync/files/docs/stacks/convex-auth/README.md#supported-upgrade). The migration never merges accounts or reassigns business identities.
+For published `1.0.7` → the current candidate, require the `keenko` / `2.0.0-convex-auth` entry and execute it. Use Bun >=1.4.4 for both installs. Before final codegen/check, explicitly adapt consumer-owned authentication source and verify the project’s identity cutover plan using the [Convex Auth upgrade guidance](src/generators/sync/files/docs/stacks/convex-auth/README.md#supported-upgrade). The migration never merges accounts or reassigns business identities.
 
 Verify manifest sections and installed versions against the target tuple, then archive the completed plan after codegen and check pass. Run applicable native migrations when Nx produces a plan. An upgrade with no applicable migration may create no `migrations.json`; do not manufacture a no-op plan. The second `bun install` is unconditional because migrations can change dependency manifests. Bun reconciles installed packages and regenerates `bun.lock`; migrations never text-edit or merge the lockfile.
 
@@ -83,7 +83,7 @@ bun run deps:update
 
 Each Keenko release cycle requires a full dependency compatibility sweep before candidate dogfood. Select the newest compatible versions and qualify coupled packages together. `packageVersions` is the canonical current-version source. If a release-blocking corrective pass explicitly reopens qualification before publication, establish a new qualification cutoff and requalify the candidates available at that cutoff. Freeze the tuple after the final successful pre-RC qualification. Versions published after that cutoff belong to the next release cycle unless a human explicitly reopens qualification again. During actual RC dogfood, corrective RCs receive only changes needed to correct the candidate, with no unrelated dependency refresh. Promote the accepted RC to stable without refreshing dependencies.
 
-The current KEE-67 patch plan resolves the next candidate through native Nx versioning. It does not continue the historical 1.0.7 corrective RC cycle. Independent review, live Google/session acceptance, exact published-product acceptance and the dedicated Anoulà identity migration/dogfood remain required before stable promotion.
+KEE-67 starts the `2.0.0-rc.0` candidate through the native Nx `premajor` plan. It is a major release because existing consumers must adapt their authentication source and plan their identity cutover. Stable promotion requires exact published-product acceptance and acceptance of Anoulà’s dedicated identity migration and dogfood.
 
 User-visible and project-visible changes require an Nx version plan. Releases are manually initiated through the repository's [Release workflow](.github/workflows/release.yml); Nx Release owns versioning, changelog generation, tagging, and npm publication.
 

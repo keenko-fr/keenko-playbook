@@ -8,7 +8,7 @@ Default direct forward support is immediately preceding stable → current stabl
 
 Migrations exist only when persisted project state requires transformation. Retain migration entries, implementations and assets only while a supported path or current behavior needs them. Published packages and Git tags preserve historical releases; the current package does not retain executable migrations solely for archaeology.
 
-The current transition from published `1.0.7` replaces WorkOS with Convex Auth v2 and refreshes the managed dependency tuple. Its `1.0.8-convex-auth` migration converges exact versions, sections and presence in the root, backend, UI, shared and all `apps/*` packages classified with the Nx `type:app` tag. KEE-67 authorizes retirement of the historical WorkOS slots and unchanged Keenko compatibility assets. The migration preserves consumer source and data, adds the exact optional-peer metadata exception and required Bun/TypeScript configuration, and rejects conflicting customizations before mutation. Application source and existing identity/business data remain consumer-owned. See [Convex Auth](../stacks/convex-auth/README.md) for consumer source and identity responsibilities.
+The current transition from published `1.0.7` replaces WorkOS with Convex Auth v2 and refreshes the managed dependency tuple. Its `2.0.0-convex-auth` migration converges exact versions, sections and presence in the root, backend, UI, shared and all `apps/*` packages classified with the Nx `type:app` tag. KEE-67 authorizes retirement of the historical WorkOS slots and unchanged Keenko compatibility assets. The migration preserves consumer source and data, adds the exact optional-peer metadata exception and required Bun/TypeScript configuration, and rejects conflicting customizations before mutation. Application source and existing identity/business data remain consumer-owned. See [Convex Auth](../stacks/convex-auth/README.md) for consumer source and identity responsibilities.
 
 ## Native lifecycle
 
@@ -26,7 +26,7 @@ bun run codegen
 bun run check
 ```
 
-For published `1.0.7` → the current candidate, inspect the new plan and require `keenko` / `1.0.8-convex-auth`. After the second install, verify the managed slots and installed versions match the target tuple, including each classified application. Run applicable native migrations when Nx produces a migration plan. If none apply, Nx may create no `migrations.json`; continue with the second install and sync. Do not create a no-op migration or synthetic plan.
+For published `1.0.7` → the current candidate, inspect the new plan and require `keenko` / `2.0.0-convex-auth`. After the second install, verify the managed slots and installed versions match the target tuple, including each classified application. Run applicable native migrations when Nx produces a migration plan. If none apply, Nx may create no `migrations.json`; continue with the second install and sync. Do not create a no-op migration or synthetic plan.
 
 After every planned entry and final verification succeeds, archive the completed plan outside the default `migrations.json` path with the source/target versions and verification evidence. A retained plan is not a completion receipt and can refer to factories removed by a later release.
 

@@ -1021,7 +1021,7 @@ const verifySupportedUpgrade = E.fn("product.verifySupportedUpgrade")(function* 
     planSource
   );
   yield* assert(
-    plan.migrations.length === 1 && plan.migrations[0].name === "1.0.8-convex-auth" && plan.migrations[0].package === "keenko",
+    plan.migrations.length === 1 && plan.migrations[0].name === "2.0.0-convex-auth" && plan.migrations[0].package === "keenko",
     "Native Nx did not select exactly the current dependency migration"
   );
   yield* command(workspace, env, "bun", ["x", "nx", "migrate", "--run-migrations"]);
@@ -1073,7 +1073,7 @@ const verifySupportedUpgrade = E.fn("product.verifySupportedUpgrade")(function* 
   for (const [file, contents] of converged)
     yield* assert((yield* fs.readFileString(path.join(workspace, file))) === contents, `Migration rerun changed ${file}`);
   yield* fs.makeDirectory(path.join(workspace, "docs/project/migrations"), { recursive: true });
-  yield* fs.rename(path.join(workspace, "migrations.json"), path.join(workspace, "docs/project/migrations/1.0.8-rc.0-applied.json"));
+  yield* fs.rename(path.join(workspace, "migrations.json"), path.join(workspace, "docs/project/migrations/2.0.0-rc.0-applied.json"));
   yield* assert(!(yield* fs.exists(path.join(workspace, "migrations.json"))), "Completed plan remained active");
   yield* Console.log(`Installed dependency changes for ${label}:\n${changed.join("\n")}`);
   yield* completePhase(label, upgradeStartedAt);
