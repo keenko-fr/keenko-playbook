@@ -1,3 +1,4 @@
+import compatibilityRows from "../confect/_generated/tables/compatibilityRows";
 import { Effect as E, Option as O } from "effect";
 
 import { DatabaseWriter } from "../confect/_generated/services";
@@ -10,7 +11,7 @@ export const create = E.fn("compatibility.create")(function* (args: CreateArgs) 
   if (!canSubmitRequest({ enabled: args.score >= 0, items: [args.key] })) return yield* new FooFailure({ issue: "forbidden" });
   if (O.isSome(yield* data.findByKey(args.key))) return yield* new FooFailure({ issue: "forbidden" });
   const writer = yield* DatabaseWriter;
-  const id = yield* writer.table("compatibilityRows").insert({ key: args.key, score: args.score }).pipe(E.orDie);
+  const id = yield* writer.table(compatibilityRows).insert({ key: args.key, score: args.score }).pipe(E.orDie);
   yield* checkCommit(args.reject);
   return id;
 });

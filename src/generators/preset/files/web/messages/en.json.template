@@ -1,7 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "bland_weak_osprey_nudge": "Toggle theme",
-  "brave_noisy_deer_treasure": "WorkOS identity is not synchronized yet.",
   "calm_green_otter": "Keenko",
   "fresh_kind_moth_wait": "Loading Convex identity…",
   "great_zany_tapir_gaze": "Identity",
@@ -11,7 +10,9 @@
   "quiet_silver_lynx": "My workspace",
   "solid_busy_zebra_flow": "Light",
   "sound_yummy_boar_endure": "Dark",
-  "swift_amber_heron_wait": "Loading WorkOS identity…",
   "that_brave_falcon_twirl": "Sign in",
-  "upper_plain_vole_borrow": "System"
+  "upper_plain_vole_borrow": "System",
+  "auth_google_continue": "Continue with Google",
+  "auth_session_loading": "Restoring your session…",
+  "auth_failed": "Unable to sign in. Try again."
 }

@@ -1,5 +1,4 @@
 {
-  "version": "1.0.6",
-  "platformNodeShared": "4.0.2",
-  "correctiveRc": "1.0.7-rc.0"
+  "version": "1.0.7",
+  "platformNodeShared": "4.0.5"
 }

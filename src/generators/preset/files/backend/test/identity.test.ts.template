@@ -1,0 +1,73 @@
+/* oxlint-disable effect/noAsyncFunction, effect/noGlobals -- The native convex-test host exercises registered deployment functions and component behavior. */
+import { registerCore, sessionIdentity } from "@convex-dev/auth/test";
+import { convexTest } from "convex-test";
+import { expect, test } from "vitest";
+
+import { components } from "../confect/_generated/components";
+import { api, internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+
+const modules = import.meta.glob("../convex/**/*.{ts,js}");
+
+test("anonymous and unknown sessions cannot call the protected backend directly", async () => {
+  const t = convexTest(schema, modules);
+  registerCore(t);
+  expect(await t.query(api.identity.findCurrent, {})).toBeNull();
+  await expect(t.query(api.identity.getCurrent, {})).rejects.toThrow();
+  const revoked = t.withIdentity({ subject: "missing-session" });
+  expect(await revoked.query(api.identity.findCurrent, {})).toBeNull();
+  await expect(revoked.query(api.identity.getCurrent, {})).rejects.toThrow();
+  expect(await revoked.query(api.sessions.isAuthenticated, {})).toBe(false);
+  expect(await t.mutation(api.sessions.refreshSession, { refreshToken: "missing-token" })).toEqual({ kind: "noSession" });
+  expect(await t.mutation(api.sessions.signOut, { refreshToken: "missing-token" })).toBeNull();
+});
+
+test("sign-out revokes previously valid sessions and backend access", async () => {
+  const t = convexTest(schema, modules);
+  registerCore(t);
+  const userId = await t.mutation(internal.sessions.createUser, {
+    method: { name: "google", profile: { id: "revocation-user", emailVerified: true } },
+  });
+  // Seed a verified-method result through the real core; this does not simulate Google's verification.
+  const tokens = await t.mutation(components.auth.public._internal_dangerous_signIn, {
+    claims: { method: "google", profile: { id: "revocation-user", emailVerified: true } },
+    componentPath: "authGoogle",
+    userId,
+    accessTokenTtlSeconds: 60,
+    refreshInactivityTimeoutSeconds: 2_592_000,
+    sessionMaxLifetimeSeconds: 2_592_000,
+  });
+  const original = t.withIdentity(sessionIdentity(tokens));
+  expect(await original.query(api.identity.getCurrent, {})).toBe(userId);
+  expect(await original.query(api.sessions.isAuthenticated, {})).toBe(true);
+  const refresh = await t.mutation(api.sessions.refreshSession, { refreshToken: tokens.refreshToken });
+  expect(refresh.kind).toBe("rotated");
+  if (refresh.kind !== "rotated") return;
+  const restored = t.withIdentity(sessionIdentity(refresh.tokens));
+  expect(await original.query(api.identity.getCurrent, {})).toBe(userId);
+  expect(await restored.query(api.identity.getCurrent, {})).toBe(userId);
+  expect(await restored.query(api.sessions.isAuthenticated, {})).toBe(true);
+  expect(await t.mutation(api.sessions.signOut, { refreshToken: refresh.tokens.refreshToken })).toBeNull();
+  expect(await original.query(api.sessions.isAuthenticated, {})).toBe(false);
+  expect(await restored.query(api.sessions.isAuthenticated, {})).toBe(false);
+  expect(await original.query(api.identity.findCurrent, {})).toBeNull();
+  expect(await restored.query(api.identity.findCurrent, {})).toBeNull();
+  await expect(original.query(api.identity.getCurrent, {})).rejects.toThrow();
+  await expect(restored.query(api.identity.getCurrent, {})).rejects.toThrow();
+  expect(await t.mutation(api.sessions.refreshSession, { refreshToken: tokens.refreshToken })).toEqual({ kind: "noSession" });
+  expect(await t.mutation(api.sessions.refreshSession, { refreshToken: refresh.tokens.refreshToken })).toEqual({ kind: "noSession" });
+  expect(await t.run(async (ctx) => await ctx.db.get("users", userId))).not.toBeNull();
+});
+
+test("the application creates distinct users without merging provider identities by email", async () => {
+  const t = convexTest(schema, modules);
+  const first = await t.mutation(internal.sessions.createUser, {
+    method: { name: "google", profile: { id: "one", email: "same@example.com", emailVerified: true } },
+  });
+  const second = await t.mutation(internal.sessions.createUser, {
+    method: { name: "google", profile: { id: "two", email: "same@example.com", emailVerified: true } },
+  });
+  expect(first).not.toBe(second);
+  const users = await t.run(async (ctx) => await ctx.db.query("users").collect());
+  expect(users).toHaveLength(2);
+});

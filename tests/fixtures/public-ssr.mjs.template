@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+
+const { default: server } = await import(pathToFileURL(`${process.cwd()}/apps/web/dist/server/server.js`).href);
+for (const [pathname, heading] of [["/", "Keenko"], ["/mon-espace", "Mon espace"]]) {
+  const response = await server.fetch(new Request(`http://localhost:3210${pathname}`));
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, new RegExp(`<h1[^>]*>${heading}</h1>`));
+  assert.doesNotMatch(html, /data-testid="convex-authenticated"/);
+  if (pathname === "/mon-espace") assert.match(html, /Chargement de la session/);
+}
+console.log("Built public pages render on the server with client session loading and no credentials.");

@@ -20,4 +20,4 @@ Preload, cache state, and UI gating may anticipate an outcome for user experienc
 
 A genuine runtime or provider constraint does not automatically transfer application authority to TanStack Start. Document any unavoidable exception as an explicit repository-specific decision, including the constraint and the authority that remains elsewhere.
 
-This convention does not require every server-side operation to pass through Convex. Legitimate ServerFns, loaders, SSR, AuthKit callbacks, web-only composition, transport validation, and HTTP adaptation remain web-owned. Do not introduce a new server abstraction solely to restate this boundary, and do not automatically migrate existing application code without evaluating each workflow.
+This convention does not require every server-side operation to pass through Convex. Legitimate ServerFns, loaders, SSR, authentication callbacks, web-only composition, transport validation, and HTTP adaptation remain web-owned. Do not introduce a new server abstraction solely to restate this boundary, and do not automatically migrate existing application code without evaluating each workflow.

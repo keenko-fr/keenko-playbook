@@ -273,14 +273,38 @@ describe("keenko sync", () => {
         yield* readSource(new URL("files/docs/stacks/effect/README.md", import.meta.url))
       );
 
-      expect(tree.read(".keenko/docs/stacks/workos-authkit/README.md", "utf-8")).toBe(
-        yield* readSource(new URL("files/docs/stacks/workos-authkit/README.md", import.meta.url))
+      expect(tree.read(".keenko/docs/stacks/convex-auth/README.md", "utf-8")).toBe(
+        yield* readSource(new URL("files/docs/stacks/convex-auth/README.md", import.meta.url))
       );
 
       for (const stack of ["confect", "convex", "tanstack-query"])
         expect(tree.read(`.keenko/docs/stacks/${stack}/README.md`, "utf-8")).toBe(
           yield* readSource(new URL(`files/docs/stacks/${stack}/README.md`, import.meta.url))
         );
+    })
+  );
+
+  it.live("preserves independent Convex integration guidance alongside the auth replacement", () =>
+    E.gen(function* () {
+      const tree = createTreeWithEmptyWorkspace();
+      yield* runSync(tree);
+      const guide = tree.read(".keenko/docs/stacks/convex/README.md", "utf-8");
+      for (const contract of [
+        "## Native boundaries",
+        "do not wrap generated Convex `api` in a Keenko facade",
+        "native reactive Convex pagination through `usePaginatedQuery`",
+        "URL-owned pagination instead uses TanStack Router plus TanStack Query",
+        "application files become project-owned after creation",
+        "seeds authentic first-party output matching its fixed initial module topology",
+        "cannot independently prove that deployment-bound output is fresh after a topology change",
+        "Browser callers consume encoded/plain-JavaScript representations by default",
+        "Reactive Convex queries normally do not need manual TanStack Query invalidation",
+        "Optimistic updates are optional UX improvements",
+        "Use official Convex agent skills as first-party operational guidance",
+      ])
+        expect(guide).toContain(contract);
+      expect(guide).toContain("getAuthUserId(ctx)");
+      expect(guide).not.toContain("## AuthKit");
     })
   );
 
@@ -456,43 +480,11 @@ describe("keenko sync", () => {
 
       yield* runSync(tree);
 
-      const convex = tree.read(".keenko/docs/stacks/convex/README.md", "utf-8");
-      for (const semantics of [
-        "Keep `identity.tokenIdentifier` as the default stable authenticated identity reference",
-        "when the application does not deliberately need a provider-native identifier",
-        "JWT `sub` and `iss` claims",
-        "`identity.subject` is the JWT `sub`",
-        "intentionally to the native identity of a known provider",
-        "`subject` alone is not a provider-independent identity key",
-        "`identity.issuer` is the JWT `iss`",
-        "identifying the provider that issued the token",
-        "Name provider-native references according to their semantic meaning",
-        "does not prescribe a field name, identity abstraction, or universal application User/Profile model",
-        "../workos-authkit/README.md#provider-native-user-references",
-      ])
-        expect(convex).toContain(semantics);
-
-      const workos = tree.read(workosPath, "utf-8");
-      for (const semantics of [
-        "../convex/README.md#authenticated-identity-references",
-        "Keep `tokenIdentifier` as the default when the application does not need a provider-native identifier",
-        "For normal WorkOS AuthKit user access tokens",
-        "Convex `identity.subject` corresponds to the WorkOS User ID",
-        "do not assume it applies to every WorkOS token type",
-        "correlate directly with WorkOS APIs, synchronized users, or user lifecycle events",
-        "`subject` alone is not a provider-independent identity key",
-        "Keep authorization, resource ownership, permissions, and business policy in Convex/application code",
-        "do not treat WorkOS roles, permissions, organizations, or entitlements as Keenko's general policy model",
-        "The application owns its domain representation and field names",
-        "does not require every project to persist a WorkOS User ID or introduce an application User/Profile model",
-        "propagates through `bun x nx sync`",
-        "does not require changes to application schemas, persisted identity references, source code, or authorization state",
-        "does not change the AuthKit, synchronization, or webhook architecture",
-      ])
-        expect(workos).toContain(semantics);
-      expect(workos).not.toContain(
-        "Use `identity.tokenIdentifier` as the stable authenticated identity key when application data needs an ownership reference."
-      );
+      expect(tree.exists(workosPath)).toBe(false);
+      const guide = tree.read(".keenko/docs/stacks/convex-auth/README.md", "utf-8");
+      expect(guide).toContain("getAuthUserId(ctx)");
+      expect(guide).toContain("never merge by email");
+      expect(guide).toContain("Consumers own application source");
       for (const [path, content] of Object.entries(projectFiles)) expect(tree.read(path, "utf-8")).toBe(content);
     })
   );
@@ -625,7 +617,7 @@ describe("keenko sync", () => {
         'QueryStream.filter((account) => account.externalId.startsWith("customer:"))',
         "`QueryStream.filterEffect` also retains the QueryStream for a later `unique`",
         "Do not introduce QueryStream merely for stylistic consistency",
-        "QueryStream is experimental in Confect `10.3.1`",
+        "QueryStream is experimental in Confect `11.0.0`",
         "Extracted operations use operation/coherent-group sections",
       ])
         expect(guide).toContain(semantics);

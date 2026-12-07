@@ -1,0 +1,17 @@
+import google from "@convex-dev/auth/components/google/test";
+import core from "@convex-dev/auth/test";
+import { convexTest } from "convex-test";
+import { defineSchema } from "convex/server";
+import { expect, test } from "vitest";
+
+for (const name of ["auth", "customAuth"])
+  test(`registers the v2 core and Google component: ${name}`, async () => {
+    const t = convexTest(defineSchema({}), core.modules);
+    core.registerCore(t, name);
+    google.registerGoogleOauth(t);
+    // A missing session cannot authenticate a caller.
+    // Component references must be used, not application function paths.
+    const { componentsGeneric } = await import("convex/server");
+    const component = componentsGeneric()[name];
+    expect(await t.query(component.public.getSession, { sessionId: "missing" })).toBeNull();
+  });

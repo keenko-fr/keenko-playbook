@@ -1,8 +1,8 @@
 {
   "generators": {
-    "1.0.7-managed-dependencies": {
-      "version": "1.0.7-rc.1",
-      "description": "Converge Keenko-managed dependency slots to the qualified target tuple, preserving consumer-owned state.",
+    "2.0.0-convex-auth": {
+      "version": "2.0.0-rc.0",
+      "description": "Adopt the qualified managed baseline and retire Keenko-owned WorkOS dependencies and patch without modifying consumer source or identities.",
       "factory": "./dist/migrations/managed-dependencies"
     }
   }

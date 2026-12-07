@@ -11,7 +11,7 @@ Use [`application-authority.md`](../../conventions/application-authority.md) to 
 - Missing `.env.local` is valid repository state. Generation, code generation, canonical validation, typecheck, tests, and builds must not require a configured Convex deployment.
 - Validate `VITE_CONVEX_URL` when constructing the real Convex-backed application runtime, not eagerly at module import. There is no fake URL and no supported backend-less application mode.
 - Production and preview deployment configuration is separate from local `.env.local`; supply their credentials and frontend deployment URL through the hosting or CI contract.
-- WorkOS AuthKit is the fixed authentication provider. Root `convex.json` owns Convex-managed development provisioning, while `packages/backend/convex` owns the official WorkOS component, auth provider configuration, webhook routes, and authenticated function boundaries. See `../workos-authkit/README.md`.
+- Convex Auth v2 is the fixed authentication provider. `convex/convex.config.ts` registers the official auth and Google components. Google configuration is project-owned; WorkOS provisioning and webhooks are retired. Confect-authored inputs generate the deployment auth configuration and function boundaries. See `../convex-auth/README.md`.
 
 Keep project-owned Convex source under `packages/backend/convex`. A Keenko release uses a native Nx migration only when supported persisted repository state needs transformation. See the [Keenko migration contract](../../core/migrations.md) for the N-1 support window.
 
@@ -26,13 +26,7 @@ Keep project-owned Convex source under `packages/backend/convex`. A Keenko relea
 
 ## Authenticated identity references
 
-Choose the persisted reference according to the relationship the application needs:
-
-- Keep `identity.tokenIdentifier` as the default stable authenticated identity reference when the application does not deliberately need a provider-native identifier. Convex combines the JWT `sub` and `iss` claims into this globally unique reference.
-- `identity.subject` is the JWT `sub`, whose meaning depends on the provider. Use it when the persisted relationship is intentionally to the native identity of a known provider. `subject` alone is not a provider-independent identity key and may collide across providers.
-- `identity.issuer` is the JWT `iss`, identifying the provider that issued the token. It supplies the provider context that distinguishes otherwise identical subjects; `tokenIdentifier` includes that context.
-
-Name provider-native references according to their semantic meaning when that helps the application model. Keenko does not prescribe a field name, identity abstraction, or universal application User/Profile model. The [WorkOS AuthKit guide](../workos-authkit/README.md#provider-native-user-references) owns the WorkOS user-token mapping and correlation use case.
+Use the official Convex Auth v2 `getAuthUserId(ctx)` to resolve a live session to the application-owned User. Its JWT subject identifies a session, so neither `subject` nor `tokenIdentifier` is a durable business User ID. A provider-native account identifier is a separate deliberate infrastructure reference. Never merge users by email. Preserve existing identity relationships through a dedicated consumer migration. See [Convex Auth](../convex-auth/README.md).
 
 ## Native boundaries
 

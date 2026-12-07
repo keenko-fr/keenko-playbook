@@ -1,9 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 
+import { setAuthState, setLocale, setQueryResults } from "./mocks";
 import { SiteHeader } from "./routes/-site-header";
 import { Route } from "./routes/mon-espace";
-import { setLocale, setQueryResults } from "./mocks";
 
 afterEach(cleanup);
 
@@ -20,29 +20,24 @@ describe("generated SiteHeader", () => {
 });
 
 describe("generated identity states", () => {
-  test.each([
-    { value: undefined, copy: "Loading Convex identity…", authenticated: false },
-    { value: null, copy: "Convex identity is not available.", authenticated: false },
-    { value: { subject: "convex-subject" }, copy: "convex-subject", authenticated: true },
-  ])("renders the Convex identity state for $value", ({ authenticated, copy, value }) => {
-    setLocale("en");
-    setQueryResults(value, { email: "workos@example.com" });
+  test("waits for restoration without showing anonymous sign-in", () => {
+    setLocale("fr");
+    setAuthState("loading");
     render(<ProtectedPage />);
-
-    expect(screen.getByText(copy)).toBeTruthy();
-    expect(screen.queryByTestId("convex-authenticated") !== null).toBe(authenticated);
+    expect(screen.getByText("Chargement de la session…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continuer avec Google" })).toBeNull();
   });
-
-  test.each([
-    { value: undefined, copy: "Loading WorkOS identity…", synchronized: false },
-    { value: null, copy: "WorkOS identity is not synchronized yet.", synchronized: false },
-    { value: { email: "workos@example.com" }, copy: "workos@example.com", synchronized: true },
-  ])("renders the synchronized WorkOS identity state for $value", ({ copy, synchronized, value }) => {
-    setLocale("en");
-    setQueryResults({ subject: "convex-subject" }, value);
+  test("shows app-owned Google sign-in to anonymous users", () => {
+    setLocale("fr");
+    setAuthState("anonymous");
     render(<ProtectedPage />);
-
-    expect(screen.getByText(copy)).toBeTruthy();
-    expect(screen.queryByTestId("workos-user-synchronized") !== null).toBe(synchronized);
+    expect(screen.getByRole("button", { name: "Continuer avec Google" })).toBeTruthy();
+    expect(screen.queryByTestId("convex-authenticated")).toBeNull();
+  });
+  test("shows the authenticated application user", () => {
+    setAuthState("authenticated");
+    setQueryResults("user-id");
+    render(<ProtectedPage />);
+    expect(screen.getByTestId("convex-authenticated").textContent).toBe("user-id");
   });
 });

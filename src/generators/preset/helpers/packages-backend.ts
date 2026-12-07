@@ -4,15 +4,7 @@ import { Effect as E, Path, Struct } from "effect";
 import { packageVersions } from "../../versions.js";
 
 // CONSTANTS -------------------------------------------------------------------------------------------------------------------------------
-export const dependencies = Struct.pick(packageVersions, [
-  "@confect/core",
-  "@confect/server",
-  "@convex-dev/workos-authkit",
-  "@workos-inc/authkit-react",
-  "@workos-inc/node",
-  "convex",
-  "effect",
-]);
+export const dependencies = Struct.pick(packageVersions, ["@confect/core", "@confect/server", "@convex-dev/auth", "convex", "effect"]);
 export const devDependencies = Struct.pick(packageVersions, [
   "@confect/cli",
   "@confect/test",

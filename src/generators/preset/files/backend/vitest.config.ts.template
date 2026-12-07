@@ -17,6 +17,8 @@ export default defineConfig({
         extends: true,
         test: {
           environment: "edge-runtime",
+          // Match convex-test's synthetic signing issuer without requiring a deployment.
+          env: { CONVEX_CLOUD_URL: "https://some-deployment.convex.cloud" },
           include: ["test/**/*.test.{ts,js}"],
           name: "integration",
         },

@@ -6,14 +6,9 @@ import { parse as parseToml } from "smol-toml";
 
 import { packageVersions } from "../src/generators/versions.js";
 
-const {
-  version: supportedSource,
-  platformNodeShared: sourceNodeShared,
-  correctiveRc,
-} = readJsonFile<{
+const { version: supportedSource, platformNodeShared: sourceNodeShared } = readJsonFile<{
   version: string;
   platformNodeShared: string;
-  correctiveRc: string;
 }>("tests/fixtures/upgrade-source.json");
 
 class ProductFailure extends S.TaggedError<ProductFailure>()("ProductFailure", { message: S.String }) {}
@@ -172,8 +167,36 @@ const verifySlotCount = E.fn("product.verifySlotCount")(function* (target: Depen
     (sum, slots) => sum + Object.values(slots).reduce((n, entries) => n + Object.keys(entries).length, 0),
     0
   );
-  yield* assert(count === 16 + 32 * applicationCount + 13 + 14 + 1, `Unexpected managed slot count: ${count}`);
+  yield* assert(count === 17 + 32 * applicationCount + 11 + 14 + 1, `Unexpected managed slot count: ${count}`);
   yield* Console.log(`Managed dependency proof: ${applicationCount} application(s), ${count} slot instances.`);
+});
+
+const retiredSlot = (relative: string, name: string) =>
+  (relative === "packages/backend/package.json" &&
+    ["@convex-dev/workos-authkit", "@workos-inc/authkit-react", "@workos-inc/node"].includes(name)) ||
+  (relative.startsWith("apps/") && name === "@workos/authkit-tanstack-react-start");
+
+const verifyPublicSsr = E.fn("product.verifyPublicSsr")(function* (workspace: string, env: Record<string, string>) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const probe = yield* fs.readFileString(yield* path.fromFileUrl(new URL("fixtures/public-ssr.mjs.template", import.meta.url)));
+  yield* command(workspace, env, "node", ["--input-type=module", "--eval", probe]);
+  yield* Console.log("Built public SSR and client session-loading boundary passed without credentials.");
+});
+
+const verifyForeignSlots = E.fn("product.verifyForeignSlots")(function* (
+  relative: string,
+  actual: DependencySections,
+  slots: DependencyBaseline[string],
+  before: DependencySections
+) {
+  for (const section of dependencySections)
+    for (const [name, version] of Object.entries(before[section] ?? {})) {
+      if (Object.hasOwn(slots.dependencies, name) || Object.hasOwn(slots.devDependencies, name) || name === "keenko") continue;
+      yield* retiredSlot(relative, name)
+        ? assert(!Object.hasOwn(actual[section] ?? {}, name), `Retired slot remains: ${relative}#${section}.${name}`)
+        : assert(actual[section]?.[name] === version, `Dependency owner mismatch: ${relative}#${section}.${name}`);
+    }
 });
 
 const verifyDependencySlots = E.fn("product.verifyDependencySlots")(function* (
@@ -192,12 +215,8 @@ const verifyDependencySlots = E.fn("product.verifyDependencySlots")(function* (
           actual[section]?.[name] === version && !Object.hasOwn(actual[opposite] ?? {}, name),
           `Slot did not converge: ${relative}#${section}.${name}`
         );
-      for (const [name, version] of Object.entries(before.get(relative)?.[section] ?? {})) {
-        if (Object.hasOwn(slots.dependencies, name) || Object.hasOwn(slots.devDependencies, name) || name === "keenko") continue;
-        // Preserve scaffold and consumer-owned specifications outside managed slots.
-        yield* assert(actual[section]?.[name] === version, `Dependency owner mismatch: ${relative}#${section}.${name}`);
-      }
     }
+    yield* verifyForeignSlots(relative, actual, slots, before.get(relative) ?? {});
   }
 });
 
@@ -359,7 +378,6 @@ const preparePackageSource = E.fn("product.preparePackageSource")(function* (
     const sourceStartedAt = yield* startPhase(`published ${supportedSource} source setup`);
     for (const [name, version] of [
       ["keenko", supportedSource],
-      ["keenko", correctiveRc],
       ["@effect/platform-node-shared", sourceNodeShared],
     ]) {
       yield* command(temporary, publicEnv, "npm", ["pack", `${name}@${version}`, "--pack-destination", archives, "--ignore-scripts"]);
@@ -392,27 +410,8 @@ const preparePackageSource = E.fn("product.preparePackageSource")(function* (
       `keenko@${supportedSource}`,
       bootstrapVersion
     );
-    const sourceEnv = { ...bootstrapEnv, BUN_INSTALL_CACHE_DIR: path.join(temporary, "published-source-bun-cache") };
     const stableWorkspace = path.join(temporary, identity);
     releasedWorkspaces.push({ workspace: stableWorkspace, version: supportedSource });
-    const sourceFiles = path.join(temporary, "source-workspace.tar");
-    yield* command(temporary, bootstrapEnv, "tar", [
-      "--exclude=node_modules",
-      "--exclude=.nx",
-      "-cf",
-      sourceFiles,
-      "-C",
-      stableWorkspace,
-      ".",
-    ]);
-    for (const scenario of ["clean", "applied", "unapplied"] as const) {
-      const workspace = path.join(temporary, `upgrade-rc-${scenario}`);
-      yield* fs.makeDirectory(workspace);
-      yield* command(temporary, bootstrapEnv, "tar", ["-xf", sourceFiles, "-C", workspace]);
-      yield* command(workspace, sourceEnv, "bun", ["install", "--frozen-lockfile"]);
-      yield* prepareCorrectiveRc(workspace, sourceEnv, scenario);
-      releasedWorkspaces.push({ workspace, version: correctiveRc });
-    }
     yield* completePhase(`published ${supportedSource} source setup`, sourceStartedAt);
   }
 
@@ -533,15 +532,13 @@ const verifyBackendTestOwnership = E.fn("product.verifyBackendTestOwnership")(fu
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const backend = path.join(workspace, "packages/backend");
-  const dependency = path.join(backend, "node_modules/@convex-dev/workos-authkit");
+  const dependency = path.join(backend, "node_modules/@convex-dev/auth");
   yield* assert(
     path.relative(yield* fs.realPath(workspace), yield* fs.realPath(dependency)).split(path.sep)[0] !== "..",
     "Backend dependency resolved outside the canonical isolated workspace"
   );
-  const dependencyTests = (yield* fs.readDirectory(dependency, { recursive: true })).filter((file) =>
-    /\.test\.(?:ts|tsx|js|jsx)$/u.test(file)
-  );
-  yield* assert(dependencyTests.length > 0, "Backend isolated installation has no reachable dependency-owned test files");
+  const dependencySentinel = path.join(dependency, "keenko-excluded.test.ts");
+  yield* fs.writeFileString(dependencySentinel, 'throw new Error("Dependency tests must not be discovered");\n');
   const nodeTest = path.join(backend, "keenko-node-ownership.test.ts");
   const integrationTest = path.join(backend, "test/keenko-integration-ownership.test.ts");
   const generatedTest = path.join(backend, "convex/keenko-generated-ownership.test.ts");
@@ -560,22 +557,25 @@ const verifyBackendTestOwnership = E.fn("product.verifyBackendTestOwnership")(fu
     yield* command(backend, env, "bun", ["x", "vitest", "run", "--reporter=json", `--outputFile=${report}`]);
     const result = yield* S.decodeEffect(sVitestReport)(yield* fs.readFileString(report));
     yield* assert(
-      result.numTotalTests === 2 && result.numPassedTests === 2 && result.testResults.length === 2,
+      result.numTotalTests === 5 && result.numPassedTests === 5 && result.testResults.length === 3,
       "Backend verification discovered tests outside the two authored ownership fixtures"
     );
     yield* assert(
       result.testResults
         .flatMap((file) => file.assertionResults.map((test) => test.fullName))
         .toSorted()
-        .join("|") === "authored Node ownership|authored integration ownership",
+        .join("|") ===
+        "anonymous and unknown sessions cannot call the protected backend directly|authored Node ownership|authored integration ownership|sign-out revokes previously valid sessions and backend access|the application creates distinct users without merging provider identities by email",
       "Backend authored fixtures did not run exactly once in their intended environments"
     );
     yield* Console.log(
-      `Backend ownership passed in ${workspace}: one Node test, one Edge Runtime test; ${dependencyTests.length} reachable dependency test files excluded.`
+      `Backend ownership passed in ${workspace}: one Node test, one Edge Runtime test; dependency-owned sentinel excluded.`
     );
   }).pipe(
     E.ensuring(
-      E.forEach([nodeTest, integrationTest, generatedTest], (file) => fs.remove(file, { force: true }), { discard: true }).pipe(E.orDie)
+      E.forEach([nodeTest, integrationTest, generatedTest, dependencySentinel], (file) => fs.remove(file, { force: true }), {
+        discard: true,
+      }).pipe(E.orDie)
     )
   );
 });
@@ -714,8 +714,12 @@ const verifyTestingTuple = E.fn("product.verifyTestingTuple")(function* (
     const expected = ["backend Node", "backend Edge Runtime", "shared Node", "UI jsdom", ...applications.map((app) => `${app} jsdom`)];
     yield* assert(
       executed.toSorted().join("|") ===
-        expected
-          .map((name) => `KEE-54 ${name}`)
+        [
+          ...expected.map((name) => `KEE-54 ${name}`),
+          "anonymous and unknown sessions cannot call the protected backend directly",
+          "sign-out revokes previously valid sessions and backend access",
+          "the application creates distinct users without merging provider identities by email",
+        ]
           .toSorted()
           .join("|"),
       `Root Nx orchestration did not run every authored environment exactly once: ${executed.join(", ")}`
@@ -732,16 +736,16 @@ const verifyTestingTuple = E.fn("product.verifyTestingTuple")(function* (
   );
 });
 
-const verifyAuthkitTest = E.fn("product.verifyAuthkitTest")(function* (workspace: string, env: Record<string, string>) {
+const verifyConvexAuthTest = E.fn("product.verifyConvexAuthTest")(function* (workspace: string, env: Record<string, string>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const backend = path.join(workspace, "packages/backend");
-  const fixture = path.join(backend, "test/kee-53");
+  const fixture = path.join(backend, "test/kee-67");
   yield* fs.makeDirectory(fixture, { recursive: true });
   yield* E.gen(function* () {
     for (const [source, target] of [
-      ["authkit-test.vitest.ts.template", "authkit.test.ts"],
-      ["authkit-test.types.ts.template", "authkit.types.ts"],
+      ["convex-auth-test.vitest.ts.template", "convex-auth.test.ts"],
+      ["convex-auth-test.types.ts.template", "convex-auth.types.ts"],
     ])
       yield* fs.writeFileString(
         path.join(fixture, target),
@@ -750,15 +754,23 @@ const verifyAuthkitTest = E.fn("product.verifyAuthkitTest")(function* (workspace
     yield* fs.writeFileString(
       path.join(fixture, "tsconfig.json"),
       serializeJson({
-        compilerOptions: { module: "ESNext", moduleResolution: "Bundler", skipLibCheck: false, strict: true, target: "ES2023", types: [] },
-        include: ["authkit.types.ts"],
+        compilerOptions: {
+          module: "ESNext",
+          moduleResolution: "Bundler",
+          skipLibCheck: false,
+          strict: true,
+          target: "ES2023",
+          types: [],
+          allowImportingTsExtensions: true,
+        },
+        include: ["convex-auth.types.ts"],
       })
     );
-    yield* command(backend, env, "node", ["../../node_modules/@typescript/native/bin/tsc", "--noEmit", "-p", "test/kee-53/tsconfig.json"]);
+    yield* command(backend, env, "node", ["../../node_modules/@typescript/native/bin/tsc", "--noEmit", "-p", "test/kee-67/tsconfig.json"]);
     yield* command(backend, env, "node", ["../../node_modules/@typescript/native/bin/tsc", "--noEmit", "-p", "tsconfig.json"]);
-    const output = yield* command(backend, env, "bun", ["x", "vitest", "run", "--project=integration", "test/kee-53/authkit.test.ts"]);
-    yield* assert(output.includes("2 passed"), "AuthKit public test helper did not execute both default and custom registrations");
-    yield* Console.log("AuthKit test proof: strict declarations, backend typecheck, 2 real component-query tests passed.");
+    const output = yield* command(backend, env, "bun", ["x", "vitest", "run", "--project=integration", "test/kee-67/convex-auth.test.ts"]);
+    yield* assert(output.includes("2 passed"), "Convex Auth public test helpers did not execute both default and custom registrations");
+    yield* Console.log("Convex Auth test proof: strict declarations, backend typecheck, 2 real component-query tests passed.");
   }).pipe(E.ensuring(fs.remove(fixture, { force: true, recursive: true }).pipe(E.orDie)));
 });
 
@@ -775,7 +787,7 @@ const verifyReinstalls = E.fn("product.verifyReinstalls")(function* (
     yield* command(workspace, env, "bun", args);
     yield* assert((yield* fs.readFileString(lockPath)) === lock, `${args.join(" ")} changed the reconciled lockfile`);
     yield* assert((yield* verifyResolution(workspace, env)) === initialResolution, `${args.join(" ")} changed module resolution`);
-    yield* verifyAuthkitTest(workspace, env);
+    yield* verifyConvexAuthTest(workspace, env);
   }
 });
 
@@ -910,80 +922,6 @@ interface ReleasedWorkspace {
   readonly version: string;
 }
 
-const archiveResidualPlan = E.fn("product.archiveResidualPlan")(function* (workspace: string, env: Record<string, string>) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const planPath = path.join(workspace, "migrations.json");
-  const expected = yield* fs.readFileString(yield* path.fromFileUrl(new URL("fixtures/residual-1.0.6-migrations.json", import.meta.url)));
-  yield* assert(
-    serializeJson(parseJson(yield* fs.readFileString(planPath))) === serializeJson(parseJson(expected)),
-    "Residual plan contains unreviewed work"
-  );
-  const config = yield* S.decodeEffect(S.fromJsonString(S.Struct({ include: S.Array(S.String) })))(
-    yield* fs.readFileString(path.join(workspace, "packages/backend/tsconfig.json"))
-  );
-  if (!["data/**/*.ts", "domain/**/*.ts", "errors/**/*.ts"].every((include) => config.include.includes(include)))
-    return yield* new ProductFailure({
-      message: "Residual migration is not satisfied; restore its published owner and run it before planning the candidate.",
-    });
-  yield* verifyBackendConfiguration(workspace, env);
-  yield* verifyTypePolicy(workspace, env);
-  const archive = path.join(workspace, "docs/project/migrations/1.0.6-reviewed.json");
-  yield* fs.makeDirectory(path.dirname(archive), { recursive: true });
-  yield* fs.rename(planPath, archive);
-});
-
-const prepareCorrectiveRc = E.fn("product.prepareCorrectiveRc")(function* (
-  workspace: string,
-  env: Record<string, string>,
-  scenario: "clean" | "applied" | "unapplied"
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const startedAt = yield* startPhase(`corrective RC ${scenario} preparation`);
-  const planPath = path.join(workspace, "migrations.json");
-  const compilerPath = path.join(workspace, "packages/backend/tsconfig.json");
-  if (scenario !== "clean") {
-    yield* fs.writeFileString(
-      planPath,
-      yield* fs.readFileString(yield* path.fromFileUrl(new URL("fixtures/residual-1.0.6-migrations.json", import.meta.url)))
-    );
-    yield* scenario === "applied"
-      ? command(workspace, env, "bun", ["x", "nx", "migrate", "--run-migrations"])
-      : fs.writeFileString(compilerPath, (yield* fs.readFileString(compilerPath)).replace('    "data/**/*.ts",\n', ""));
-  }
-  yield* command(workspace, env, "bun", ["x", "nx", "migrate", `keenko@${correctiveRc}`]);
-  yield* command(workspace, env, "bun", ["install"]);
-  if (scenario !== "clean") {
-    const plan = yield* fs.readFileString(planPath);
-    const compiler = yield* fs.readFileString(compilerPath);
-    const failure = yield* command(workspace, env, "bun", ["x", "nx", "migrate", "--run-migrations", "--verbose"], "failure");
-    yield* assert(
-      failure.includes("ERR_INVALID_ARG_TYPE") && failure.includes("readMigrationCollection"),
-      `Published rc.0 did not reproduce the residual collection failure:\n${failure}`
-    );
-    yield* assert(
-      (yield* fs.readFileString(planPath)) === plan && (yield* fs.readFileString(compilerPath)) === compiler,
-      "Failed residual execution changed the plan or compiler configuration"
-    );
-    if (scenario === "unapplied") {
-      const rejected = yield* archiveResidualPlan(workspace, env).pipe(E.flip);
-      yield* assert(
-        rejected.message.includes("not satisfied") && (yield* fs.readFileString(planPath)) === plan,
-        "Unapplied work was silently discarded"
-      );
-      yield* command(workspace, env, "bun", ["add", "--dev", `keenko@${supportedSource}`]);
-      yield* command(workspace, env, "bun", ["x", "nx", "migrate", "--run-migrations"]);
-    }
-    yield* archiveResidualPlan(workspace, env);
-    if (scenario === "unapplied") {
-      yield* command(workspace, env, "bun", ["x", "nx", "migrate", `keenko@${correctiveRc}`]);
-      yield* command(workspace, env, "bun", ["install"]);
-    }
-  }
-  yield* completePhase(`corrective RC ${scenario} preparation`, startedAt);
-});
-
 const verifySupportedUpgrade = E.fn("product.verifySupportedUpgrade")(function* (
   released: ReleasedWorkspace,
   env: Record<string, string>,
@@ -1003,11 +941,20 @@ const verifySupportedUpgrade = E.fn("product.verifySupportedUpgrade")(function* 
     `Upgrade source is not the published ${sourceVersion} package`
   );
   const helperPath = "packages/backend/data/confect.ts";
+  const compilerPath = path.join(workspace, "packages/backend/tsconfig.json");
+  const sCompiler = S.Struct({ compilerOptions: S.Record(S.String, S.Unknown) });
+  const compilerBefore = parseJson<typeof sCompiler.Type>(yield* fs.readFileString(compilerPath));
   const preserved = new Map<string, string>();
-  for (const relative of [helperPath, "oxlint.config.ts", "packages/backend/tsconfig.json"])
+  for (const relative of [
+    helperPath,
+    "oxlint.config.ts",
+    "packages/backend/confect/workos.ts",
+    "packages/backend/confect/identity.impl.ts",
+    "apps/web/src/router.tsx",
+    "apps/web/src/routes/mon-espace.tsx",
+  ])
     preserved.set(relative, yield* fs.readFileString(path.join(workspace, relative)));
   yield* verifyContext7(workspace);
-  yield* verifyResolution(workspace, env);
   const sourceVersions = yield* S.decodeEffect(S.fromJsonString(S.Record(S.String, S.String)))(
     yield* command(workspace, env, "node", [
       "--input-type=module",
@@ -1015,15 +962,14 @@ const verifySupportedUpgrade = E.fn("product.verifySupportedUpgrade")(function* 
       'import {packageVersions} from "./node_modules/keenko/dist/generators/versions.js"; console.log(JSON.stringify(packageVersions));',
     ])
   );
-  const sourceTarget = Object.fromEntries(
-    Object.entries(target).map(([file, sections]) => [
-      file,
-      {
-        dependencies: Object.fromEntries(Object.keys(sections.dependencies).map((name) => [name, sourceVersions[name]])),
-        devDependencies: Object.fromEntries(Object.keys(sections.devDependencies).map((name) => [name, sourceVersions[name]])),
-      },
-    ])
-  );
+  const sourceTarget: Record<string, DependencyBaseline[string]> = {};
+  for (const file of Object.keys(target)) {
+    const manifest = yield* S.decodeEffect(sDependencySections)(yield* fs.readFileString(path.join(workspace, file)));
+    sourceTarget[file] = {
+      dependencies: Object.fromEntries(Object.entries(manifest.dependencies ?? {}).filter(([name]) => name in sourceVersions)),
+      devDependencies: Object.fromEntries(Object.entries(manifest.devDependencies ?? {}).filter(([name]) => name in sourceVersions)),
+    };
+  }
   yield* verifyDependencySlots(workspace, sourceTarget);
   yield* verifyInstalledSlots(workspace, sourceTarget, yield* fs.readFileString(lockPath));
   const changed = Object.entries(target).flatMap(([file, sections]) =>
@@ -1075,27 +1021,46 @@ const verifySupportedUpgrade = E.fn("product.verifySupportedUpgrade")(function* 
     planSource
   );
   yield* assert(
-    plan.migrations.length === 1 && plan.migrations[0].name === "1.0.7-managed-dependencies" && plan.migrations[0].package === "keenko",
+    plan.migrations.length === 1 && plan.migrations[0].name === "2.0.0-convex-auth" && plan.migrations[0].package === "keenko",
     "Native Nx did not select exactly the current dependency migration"
   );
   yield* command(workspace, env, "bun", ["x", "nx", "migrate", "--run-migrations"]);
   yield* command(workspace, env, "bun", ["install"]);
   yield* verifyDependencySlots(workspace, target, before);
+  yield* assert(
+    serializeJson(parseJson(yield* fs.readFileString(compilerPath))) ===
+      serializeJson({ ...compilerBefore, compilerOptions: { ...compilerBefore.compilerOptions, allowImportingTsExtensions: true } }),
+    "Upgrade changed backend compiler settings beyond official TypeScript test-export support"
+  );
   yield* verifyInstalledSlots(workspace, target, yield* fs.readFileString(lockPath));
   for (const [relative, content] of preserved)
     yield* assert((yield* fs.readFileString(path.join(workspace, relative))) === content, `Upgrade changed consumer-owned ${relative}`);
   yield* command(workspace, env, "bun", ["x", "nx", "sync"]);
   yield* verifyCanonicalGuidance(workspace);
   yield* verifyContext7(workspace);
+  yield* reconcileConsumerAuth(workspace);
   yield* command(workspace, env, "bun", ["run", "codegen"]);
+  yield* command(workspace, env, "bun", ["run", "format"]);
+  // The neutral consumer has reviewed its explicit source adaptation and regenerated deployment artifacts.
+  yield* command(workspace, env, "git", ["add", "."]);
+  yield* command(workspace, env, "git", [
+    "-c",
+    "user.name=Keenko product fixture",
+    "-c",
+    "user.email=fixture@keenko.invalid",
+    "commit",
+    "-m",
+    "Adapt consumer auth and regenerate the qualified baseline",
+  ]);
   const compatibilityStartedAt = yield* startPhase("supported upgrade compatibility verification");
   const initialResolution = yield* verifyResolution(workspace, env);
 
-  yield* verifyAuthkitTest(workspace, env);
+  yield* verifyConvexAuthTest(workspace, env);
   yield* verifyBackendTestOwnership(workspace, env);
   yield* verifyTestingTuple(workspace, env, ["web"]);
   yield* completePhase("supported upgrade compatibility verification", compatibilityStartedAt);
   yield* command(workspace, env, "env", ["-u", "CI", ...withoutBackendWorkOSEnv, "bun", "run", "check"]);
+  yield* verifyPublicSsr(workspace, env);
   const stabilityStartedAt = yield* startPhase("supported upgrade reinstall and sync idempotence");
   yield* verifyReinstalls(workspace, env, initialResolution);
   yield* verifySyncRerun(workspace, env);
@@ -1108,7 +1073,7 @@ const verifySupportedUpgrade = E.fn("product.verifySupportedUpgrade")(function* 
   for (const [file, contents] of converged)
     yield* assert((yield* fs.readFileString(path.join(workspace, file))) === contents, `Migration rerun changed ${file}`);
   yield* fs.makeDirectory(path.join(workspace, "docs/project/migrations"), { recursive: true });
-  yield* fs.rename(path.join(workspace, "migrations.json"), path.join(workspace, "docs/project/migrations/1.0.7-rc.1-applied.json"));
+  yield* fs.rename(path.join(workspace, "migrations.json"), path.join(workspace, "docs/project/migrations/2.0.0-rc.0-applied.json"));
   yield* assert(!(yield* fs.exists(path.join(workspace, "migrations.json"))), "Completed plan remained active");
   yield* Console.log(`Installed dependency changes for ${label}:\n${changed.join("\n")}`);
   yield* completePhase(label, upgradeStartedAt);
@@ -1202,6 +1167,13 @@ const startShadcnFixtureRegistry = E.fn("product.startShadcnFixtureRegistry")(fu
   );
 });
 
+const assertRetiredCompatibilityAbsent = E.fn("product.assertRetiredCompatibilityAbsent")(function* (installedRoot: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  for (const artifact of ["dist/compatibility/authkit-test.js", "dist/compatibility/files/workos-authkit-0.2.10.patch"])
+    yield* assert(!(yield* fs.exists(path.join(installedRoot, artifact))), `Obsolete WorkOS compatibility asset shipped: ${artifact}`);
+});
+
 const product = E.gen(function* () {
   // oxlint-disable-next-line effect/noGlobals -- process arguments are the published-test command boundary.
   const { guidanceOnly, shadcnCompatibility, source } = yield* parseVerification(process.argv.slice(2));
@@ -1218,6 +1190,7 @@ const product = E.gen(function* () {
     GIT_CONFIG_VALUE_0: "true",
     NX_DAEMON: "false",
     NX_INTERACTIVE: "false",
+    VITE_CONVEX_URL: "https://keenko-test.convex.cloud",
     WORKOS_COOKIE_PASSWORD: "",
   };
   const preparationStartedAt = yield* startPhase("package preparation and registry setup");
@@ -1254,7 +1227,7 @@ const product = E.gen(function* () {
   yield* verifyTypePolicy(workspace, env);
   yield* verifyBackendConfiguration(workspace, env);
   const initialResolution = yield* verifyResolution(workspace, env);
-  yield* verifyAuthkitTest(workspace, env);
+  yield* verifyConvexAuthTest(workspace, env);
   const roles = yield* S.decodeEffect(sDependencyBaseline)(
     yield* fs.readFileString(yield* path.fromFileUrl(new URL("fixtures/current-dependencies.json", import.meta.url)))
   );
@@ -1344,9 +1317,9 @@ const product = E.gen(function* () {
         (yield* fs.readFileString(path.join(repository, "migrations.json"))),
       "Packed migration metadata differs from the reviewed collection"
     );
+    yield* assertRetiredCompatibilityAbsent(installedRoot);
     for (const artifact of [
-      "dist/compatibility/authkit-test.js",
-      "dist/compatibility/files/workos-authkit-0.2.10.patch",
+      "dist/compatibility/convex-auth.js",
       "dist/generators/preset/files/backend/vitest.config.ts.template",
       "dist/generators/preset/files/backend/data/confect.ts.template",
       "dist/generators/sync/files/docs/core/migrations.md",
@@ -1409,6 +1382,7 @@ const product = E.gen(function* () {
     "TanStack Intent did not discover the skill-bearing installed Table package"
   );
   const checkOutput = yield* command(workspace, env, "env", ["-u", "CI", ...withoutBackendWorkOSEnv, "bun", "run", "check"]);
+  yield* verifyPublicSsr(workspace, env);
   yield* assert(!checkOutput.includes("MODULE_TYPELESS_PACKAGE_JSON"), "Fresh check emitted a module-typeless package warning");
   yield* completePhase("first-install canonical verification", verificationStartedAt);
 
@@ -1458,6 +1432,61 @@ const product = E.gen(function* () {
   if (source._tag === "published") return;
 
   for (const released of releasedWorkspaces) yield* verifySupportedUpgrade(released, bootstrapEnv, packageVersion, roles);
+});
+
+// This is an explicit source adaptation owned by the neutral consumer fixture,
+// never a Keenko migration. Real consumers must reconcile their own source/data.
+const reconcileConsumerAuth = E.fn("product.reconcileConsumerAuth")(function* (workspace: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const backend = yield* S.decodeEffect(S.fromJsonString(S.Struct({ name: S.String })))(
+    yield* fs.readFileString(path.join(workspace, "packages/backend/package.json"))
+  );
+  const identity = backend.name.slice(1, -"/backend".length);
+  const templates = path.join(workspace, "node_modules/keenko/dist/generators/preset/files");
+  const owned = [
+    "backend/confect/auth.ts",
+    "backend/confect/http.ts",
+    "backend/confect/identity.spec.ts",
+    "backend/confect/identity.impl.ts",
+    "backend/confect/sessions.ts",
+    "backend/confect/sessions.spec.ts",
+    "backend/confect/sessions.impl.ts",
+    "backend/confect/tables/users.ts",
+    "backend/test/identity.test.ts",
+    "backend/vitest.config.ts",
+    "web/messages/en.json",
+    "web/messages/fr.json",
+    "backend/convex/convex.config.ts",
+    "backend/convex/_generated/api.d.ts",
+    "web/src/router.tsx",
+    "web/src/start.ts",
+    "web/src/routes/__root.tsx",
+    "web/src/routes/-site-header.tsx",
+    "web/src/routes/-sign-in.tsx",
+    "web/src/routes/mon-espace.tsx",
+    "web/e2e/auth.e2e.ts",
+  ];
+  for (const relative of owned) {
+    const destination = path.join(workspace, relative.startsWith("backend/") ? "packages" : "apps", relative);
+    yield* fs.makeDirectory(path.dirname(destination), { recursive: true });
+    yield* fs.writeFileString(
+      destination,
+      (yield* fs.readFileString(path.join(templates, `${relative}.template`))).replaceAll("<%= workspace %>", identity)
+    );
+  }
+  for (const relative of [
+    "packages/backend/confect/workos.ts",
+    "packages/backend/confect/workos.spec.ts",
+    "packages/backend/confect/workos.impl.ts",
+    "apps/web/src/server/auth.ts",
+    "apps/web/src/routes/api/auth/sign-in.tsx",
+    "apps/web/src/routes/api/auth/callback.tsx",
+  ])
+    yield* fs.remove(path.join(workspace, relative), { force: true });
+  yield* Console.log(
+    "Neutral consumer explicitly adapted its owned auth source; the Nx migration did not rewrite application source or identity data."
+  );
 });
 
 const timedProduct = E.gen(function* () {

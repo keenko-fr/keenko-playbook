@@ -11,9 +11,14 @@ export const prereleaseChannels = { nx: "next" } satisfies Readonly<Record<strin
 
 // Holds reflect current upstream contracts; requalify the whole tuple before changing them.
 export const compatibilityVersionOverrides = {
-  // Both AuthKit integrations still require SDK 10.
-  "@workos-inc/node": "10.14.0",
-  // 0.29 enforces tagged constructors, requiring a separate convention/source change.
+  // Confect 11 requires Effect ~4.1.0.
+  effect: "4.1.7",
+  "@effect/platform-node": "4.1.7",
+  "@effect/platform-node-shared": "4.1.7",
+  // Highest published stable is 0.76.0; upstream latest still points at 0.74.2.
+  "@effect/tsgo": "0.76.0",
+  "@effect/vitest": "4.1.7",
+  // 0.32.4 still mandates tagged constructors and bans required section comments.
   "oxlint-plugin-effect": "0.27.1",
   // Nx uses the JavaScript compiler API absent from TypeScript 7.
   typescript: "6.0.3",

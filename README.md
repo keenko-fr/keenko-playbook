@@ -33,9 +33,9 @@ From the created project, bun run check is the canonical merge-ready verificatio
 
 ## Project compatibility
 
-Default direct forward support is immediately preceding stable → current stable. The next candidate supports published stable `1.0.6`, owned by `tests/fixtures/upgrade-source.json`. New projects start current. Prereleases are not permanent supported origins; older stable releases are outside the default direct-support window. There is no default guarantee of recovery through sequential historical releases. A release may explicitly widen the source window for a concrete product requirement.
+Default direct forward support is immediately preceding stable → current stable. The next candidate supports published stable `1.0.7`, owned by `tests/fixtures/upgrade-source.json`. New projects start current. Prereleases are not permanent supported origins; older stable releases are outside the default direct-support window. There is no default guarantee of recovery through sequential historical releases. A release may explicitly widen the source window for a concrete product requirement.
 
-The `1.0.7-rc.1` candidate updates the qualified managed dependency tuple and supplies one native Nx migration to reconcile consumer manifests. The current corrective RC also qualifies `1.0.7-rc.0` as a temporary source. This exception does not extend the permanent N-1 window. See the [qualification report](docs/reports/1.0.7-rc.1.md) for all versions and retained constraints.
+KEE-67 replaces WorkOS AuthKit with Convex Auth v2 alongside the dependency refresh. The current candidate uses the `2.0.0-convex-auth` native migration for Keenko-owned dependency slots, compatibility assets and required infrastructure configuration. Application source and existing identity/business data remain consumer-owned. See the [qualification report](docs/reports/kee-67.md) for the tuple, narrow Auth 2.1.0 metadata exception and remaining acceptance gates.
 
 Before planning an upgrade, inspect any existing `migrations.json`. Finish its pending work using its published owner, or verify every entry is already satisfied and archive the reviewed plan. Nx does not infer completion from the installed Keenko version. Never overwrite pending work or replace it with an empty plan. See [residual-plan recovery](src/generators/sync/files/docs/core/migrations.md#residual-plan-recovery).
 
@@ -54,11 +54,13 @@ bun run codegen
 bun run check
 ```
 
-For `1.0.6` or `1.0.7-rc.0` → `1.0.7-rc.1`, require the `1.0.7-managed-dependencies` entry and execute it. Verify manifest sections and installed versions against the target tuple, then archive the completed plan after codegen and check pass. Run applicable native migrations when Nx produces a plan. An upgrade with no applicable migration may create no `migrations.json`; do not manufacture a no-op plan. The second `bun install` is unconditional because migrations can change dependency manifests. Bun reconciles installed packages and regenerates `bun.lock`; migrations never text-edit or merge the lockfile.
+For published `1.0.7` → the current candidate, require the `keenko` / `2.0.0-convex-auth` entry and execute it. Use Bun >=1.4.4 for both installs. Before final codegen/check, explicitly adapt consumer-owned authentication source and verify the project’s identity cutover plan using the [Convex Auth upgrade guidance](src/generators/sync/files/docs/stacks/convex-auth/README.md#supported-upgrade). The migration never merges accounts or reassigns business identities.
+
+Verify manifest sections and installed versions against the target tuple, then archive the completed plan after codegen and check pass. Run applicable native migrations when Nx produces a plan. An upgrade with no applicable migration may create no `migrations.json`; do not manufacture a no-op plan. The second `bun install` is unconditional because migrations can change dependency manifests. Bun reconciles installed packages and regenerates `bun.lock`; migrations never text-edit or merge the lockfile.
 
 ## Runtime support
 
-Keenko supports Node `>=24.15 <25` and Bun `>=1.4.0 <2`. Current reference runtime versions and exact dependency compatibility pins are owned by the package source and generated canonical state.
+Keenko supports Node `>=24.15 <25` and Bun `>=1.4.4 <2`. Current reference runtime versions and exact dependency compatibility pins are owned by the package source and generated canonical state.
 
 ## Repository development
 
@@ -81,7 +83,7 @@ bun run deps:update
 
 Each Keenko release cycle requires a full dependency compatibility sweep before candidate dogfood. Select the newest compatible versions and qualify coupled packages together. `packageVersions` is the canonical current-version source. If a release-blocking corrective pass explicitly reopens qualification before publication, establish a new qualification cutoff and requalify the candidates available at that cutoff. Freeze the tuple after the final successful pre-RC qualification. Versions published after that cutoff belong to the next release cycle unless a human explicitly reopens qualification again. During actual RC dogfood, corrective RCs receive only changes needed to correct the candidate, with no unrelated dependency refresh. Promote the accepted RC to stable without refreshing dependencies.
 
-For this correction only, the human decision reopens qualification during the RC cycle because rc.0 omitted the explicitly requested dependency refresh. The cutoff is `2026-10-19T08:11:01Z`; later publications are outside this correction. This is an exception to the freeze, not a policy change. The continuation plan uses `__default__: prerelease`; Nx must resolve exactly `1.0.7-rc.1`.
+KEE-67 starts the `2.0.0-rc.0` candidate through the native Nx `premajor` plan. It is a major release because existing consumers must adapt their authentication source and plan their identity cutover. Stable promotion requires exact published-product acceptance and acceptance of Anoulà’s dedicated identity migration and dogfood.
 
 User-visible and project-visible changes require an Nx version plan. Releases are manually initiated through the repository's [Release workflow](.github/workflows/release.yml); Nx Release owns versioning, changelog generation, tagging, and npm publication.
 

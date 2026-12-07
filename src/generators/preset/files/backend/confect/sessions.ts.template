@@ -1,0 +1,29 @@
+import { setupGoogle, vGoogleProfile } from "@convex-dev/auth/methods/google/server";
+/* oxlint-disable effect/noAsyncFunction, effect/noGlobals, effect/noNullish -- Official Convex Auth setup owns the native callbacks and deployment environment boundary. */
+import { setupConvexAuth } from "@convex-dev/auth/server";
+import { internalMutationGeneric, type FunctionReference } from "convex/server";
+import { v, type GenericId } from "convex/values";
+
+import { internal } from "../convex/_generated/api";
+import { components } from "./_generated/components";
+
+declare const process: { readonly env: { readonly SITE_URL?: string } };
+const auth = setupConvexAuth({ component: components.auth });
+export const { signOut, refreshSession, isAuthenticated } = auth;
+
+export const createUser = internalMutationGeneric({
+  args: { method: v.object({ name: v.literal("google"), profile: vGoogleProfile }) },
+  returns: v.id("users"),
+  handler: async (ctx) => await ctx.db.insert("users", {}),
+});
+
+const createUserRef: FunctionReference<
+  "mutation",
+  "internal",
+  { method: { name: "google"; profile: typeof vGoogleProfile.type } },
+  GenericId<"users">
+> = internal.sessions.createUser;
+export const { startSignInWithGoogle, completeSignInWithGoogle } = setupGoogle(auth, {
+  component: components.authGoogle,
+  allowedRedirectOrigins: [process.env.SITE_URL ?? "http://localhost:3210"],
+}).attachUserCallbacks({ createUser: createUserRef });

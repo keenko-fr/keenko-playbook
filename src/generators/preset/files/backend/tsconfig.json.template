@@ -11,5 +11,8 @@
     "infra/**/*.ts",
     "schemas/**/*.ts",
     "test/**/*.ts"
-  ]
+  ],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true
+  }
 }

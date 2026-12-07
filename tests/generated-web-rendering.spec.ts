@@ -23,6 +23,7 @@ const materialize = async () => {
   await Promise.all([
     materializeRoute("-site-header.tsx"),
     materializeRoute("mon-espace.tsx"),
+    materializeRoute("-sign-in.tsx"),
     ...["generated-web-rendering.test.tsx", "mocks.tsx", "vitest.config.ts"].map(async (name) =>
       writeFile(
         path.join(fixtureRoot, name),
@@ -51,7 +52,7 @@ describe("generated web rendering", () => {
       new Response(process.stderr).text(),
     ]);
 
-    expect(`${stdout}\n${stderr}`).toContain("7 passed");
+    expect(`${stdout}\n${stderr}`).toContain("4 passed");
     expect(exitCode).toBe(0);
   }, 30_000);
 });

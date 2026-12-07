@@ -3,6 +3,7 @@ import {
   addDependenciesToPackageJson,
   generateFiles,
   installPackagesTask,
+  readJson,
   readNxJson,
   updateJson,
   updateNxJson,
@@ -11,7 +12,7 @@ import {
 import { Effect as E, HashSet as HS, Layer as L, Path, Schema as S, Struct } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { installAuthkitTestPatch } from "../../compatibility/authkit-test.js";
+import { convexAuthExtensions } from "../../compatibility/convex-auth.js";
 import { WorkspaceFailure } from "../errors.js";
 import type { PackageJson } from "../helpers.js";
 import { syncManagedState } from "../sync/managed-state.js";
@@ -29,6 +30,7 @@ export const devDependencies = Struct.pick(packageVersions, [
   "@effect/vitest",
   "@nx/oxlint",
   "@nx/vitest",
+  "@nx/workspace",
   "@tanstack/intent",
   "@tanstack/react-start",
   "@typescript/native",
@@ -69,6 +71,9 @@ export const presetProgram = E.fn("keenko.preset.generate")(function* (tree: Tre
   if (HS.some(managedRoots, (root) => tree.isFile(root) || tree.children(root).length > 0))
     return yield* new WorkspaceFailure({ issue: "target_occupied" });
 
+  const root = readJson<{ packageExtensions?: Parameters<typeof convexAuthExtensions>[0] }>(tree, "package.json");
+  const extensions = convexAuthExtensions(root.packageExtensions);
+
   yield* generateWeb(tree, workspace);
   yield* generateShared(tree, workspace);
   yield* generateBackend(tree, workspace);
@@ -78,8 +83,7 @@ export const presetProgram = E.fn("keenko.preset.generate")(function* (tree: Tre
   const path = yield* Path.Path;
   const rootFiles = yield* path.fromFileUrl(new URL("files/root", import.meta.url)).pipe(E.orDie);
 
-  configureRootPackageJson(tree, workspace);
-  installAuthkitTestPatch(tree);
+  configureRootPackageJson(tree, workspace, extensions);
   configureNx(tree);
   generateFiles(tree, rootFiles, ".", { runtimeVersions });
   tree.delete(".editorconfig");
@@ -118,7 +122,7 @@ const materializeInitialGeneratedState = E.fn("keenko.preset.materializeInitialG
 });
 
 // INTERNALS -------------------------------------------------------------------------------------------------------------------------------
-const configureRootPackageJson = (tree: Tree, workspace: string) => {
+const configureRootPackageJson = (tree: Tree, workspace: string, extensions: ReturnType<typeof convexAuthExtensions>) => {
   addDependenciesToPackageJson(tree, {}, devDependencies);
   updateJson<PackageJson>(tree, "package.json", (packageJson) => ({
     ...packageJson,
@@ -127,6 +131,7 @@ const configureRootPackageJson = (tree: Tree, workspace: string) => {
     name: workspace,
     nx: { ...packageJson.nx, includedScripts: [] },
     packageManager: `bun@${runtimeVersions.bun}`,
+    packageExtensions: extensions,
     private: true,
     scripts: { ...packageJson.scripts, ...scripts },
     type: "module",

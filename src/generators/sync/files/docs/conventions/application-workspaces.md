@@ -13,7 +13,7 @@ Fresh Keenko projects still contain only `apps/web`, `packages/backend`, `packag
 3. Add `type:app` to `package.json#nx.tags`. A `scope:*` tag is optional and exists only when the project needs a stricter application-specific boundary.
 4. Declare only the workspace dependencies the application uses. By default, an application may import source from the backend, UI, and shared packages; source imports of sibling applications are forbidden by the `type:app` policy.
 5. Keep its TanStack route-tree generation in the application `codegen` target and mark its long-running `dev` target with `nx.targets.dev.continuous: true`.
-6. Add the application to project-owned environment, deployment, and authentication configuration as required. Follow the [WorkOS AuthKit guidance](../stacks/workos-authkit/README.md) when applications share the generated authentication foundation.
+6. Add the application to project-owned environment, deployment, and authentication configuration as required. Follow the [Convex Auth v2 guidance](../stacks/convex-auth/README.md) when applications share the generated authentication foundation.
 
 Shared packages are earned by genuine reuse. Do not introduce a shared application shell or move application-specific routes, navigation, or UX into a package merely to make two applications look alike.
 

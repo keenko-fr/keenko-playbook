@@ -1,7 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "bland_weak_osprey_nudge": "Changer de thème",
-  "brave_noisy_deer_treasure": "L’identité WorkOS n’est pas encore synchronisée.",
   "calm_green_otter": "Keenko",
   "fresh_kind_moth_wait": "Chargement de l’identité Convex…",
   "great_zany_tapir_gaze": "Identité",
@@ -11,7 +10,9 @@
   "quiet_silver_lynx": "Mon espace",
   "solid_busy_zebra_flow": "Clair",
   "sound_yummy_boar_endure": "Sombre",
-  "swift_amber_heron_wait": "Chargement de l’identité WorkOS…",
   "that_brave_falcon_twirl": "Me connecter",
-  "upper_plain_vole_borrow": "Système"
+  "upper_plain_vole_borrow": "Système",
+  "auth_google_continue": "Continuer avec Google",
+  "auth_session_loading": "Chargement de la session…",
+  "auth_failed": "Connexion impossible. Réessayez."
 }
