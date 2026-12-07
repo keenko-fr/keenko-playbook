@@ -11,6 +11,14 @@ on:
         options:
           - rc
           - stable
+      resume_rc:
+        description: Existing initial RC version to publish after an interrupted release
+        required: false
+        type: string
+      interrupted_run:
+        description: Failed Release workflow run ID for the existing RC
+        required: false
+        type: string
 
 concurrency:
   group: release
@@ -142,14 +150,87 @@ jobs:
           test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
           git diff --exit-code HEAD
 
+      - name: Prepare tagged RC recovery
+        if: inputs.resume_rc != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          RESUME_RC: ${{ inputs.resume_rc }}
+          INTERRUPTED_RUN: ${{ inputs.interrupted_run }}
+          PREVIOUS_LATEST: ${{ steps.registry-before.outputs.latest }}
+        run: |
+          test "$RELEASE_MODE" = rc
+          [[ "$RESUME_RC" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$ ]]
+          [[ "$INTERRUPTED_RUN" =~ ^[1-9][0-9]*$ ]]
+          test "$RESUME_RC" = "$(node -p "require('./package.json').version")"
+          tag="v$RESUME_RC"
+          revision="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
+          test "$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | awk 'END {print $1}')" = "$revision"
+          git merge-base --is-ancestor "$revision" HEAD
+          git diff --exit-code "$revision" HEAD -- . ':(top,exclude).github/workflows/release.yml'
+          test "$(git show "$revision:package.json" | jq -er .version)" = "$RESUME_RC"
+
+          # The native versioning commit must be the only step between the failed run and the tag.
+          source_revision="$(git rev-parse "$revision^")"
+          test "$(git rev-list --parents -n 1 "$revision")" = "$revision $source_revision"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INTERRUPTED_RUN")"
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$source_revision" '
+            .repository.full_name == $repo and .head_repository.full_name == $repo and
+            .head_sha == $sha and .head_branch == "main" and .event == "workflow_dispatch" and
+            .path == ".github/workflows/release.yml" and .conclusion == "failure"
+          ' <<< "$run"
+          attempt="$(jq -er .run_attempt <<< "$run")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INTERRUPTED_RUN/attempts/$attempt/jobs" |
+            jq -e 'any(.jobs[]; .name == "Release" and
+              any(.steps[]; .name == "Revalidate current main before release" and .conclusion == "success") and
+              any(.steps[]; .name == "Release with Nx" and .conclusion == "failure"))'
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,targetCommitish,isDraft,isPrerelease |
+            jq -e --arg tag "$tag" --arg sha "$revision" '
+              .tagName == $tag and .targetCommitish == $sha and .isPrerelease and (.isDraft | not)'
+          git diff --exit-code "$source_revision" "$revision" -- . \
+            ':(top,exclude)package.json' ':(top,exclude)CHANGELOG.md' ':(top,exclude,glob).nx/version-plans/*.md'
+          source_manifest="$(git show "$source_revision:package.json")"
+          tagged_manifest="$(git show "$revision:package.json")"
+          test "$(jq -S 'del(.version)' <<< "$source_manifest")" = "$(jq -S 'del(.version)' <<< "$tagged_manifest")"
+          test "$PREVIOUS_LATEST" = "$(jq -er .version <<< "$source_manifest")"
+          [[ "$PREVIOUS_LATEST" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+
+          # Only resume a version that is absent from npm. Other registry errors fail closed.
+          if published="$(npm view "keenko@$RESUME_RC" version --json --registry https://registry.npmjs.org --prefer-online)"; then
+            echo "keenko@$RESUME_RC is already published or the registry response is ambiguous"
+            exit 1
+          fi
+          jq -e '.error.code == "E404"' <<< "$published"
+          git merge-base --is-ancestor "refs/tags/v$PREVIOUS_LATEST^{commit}" "$source_revision"
+          printf 'Recover %s at `%s` from failed run %s. Previous npm latest: %s.\n' \
+            "$tag" "$revision" "$INTERRUPTED_RUN" "$PREVIOUS_LATEST" >> "$GITHUB_STEP_SUMMARY"
+          git switch --detach "$revision"
+          test "$(git rev-parse HEAD)" = "$revision"
+          git diff --exit-code HEAD
+          bun run build
+          git diff --exit-code HEAD
+
       - name: Release with Nx
         env:
           GITHUB_TOKEN: ${{ steps.release-app.outputs.token }}
           RELEASE_MODE: ${{ inputs.mode }}
+          RESUME_RC: ${{ inputs.resume_rc }}
           PREVIOUS_LATEST: ${{ steps.registry-before.outputs.latest }}
+          NX_DAEMON: "false"
         run: |
           if [ "$RELEASE_MODE" = "rc" ]; then
-            bun x nx release --skip-publish --preid rc
+            if [ -n "$RESUME_RC" ]; then
+              trap 'git restore --worktree nx.json' EXIT
+              node -e '
+                const { readFileSync, writeFileSync } = require("node:fs");
+                const config = JSON.parse(readFileSync("nx.json", "utf8"));
+                config.cli = { ...config.cli, packageManager: "npm" };
+                writeFileSync("nx.json", JSON.stringify(config, null, 2) + "\n");
+              '
+            else
+              bun x nx release --skip-publish --preid rc
+            fi
 
             VERSION="$(node -p "require('./package.json').version")"
 
